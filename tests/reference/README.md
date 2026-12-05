@@ -50,6 +50,26 @@ python -m pip install numpy==2.3.5 seismic-response==0.2.0
 python tests/waveform_reference.py --write-oracle anmo-velocity.f64le.gz
 ```
 
+## Calibrate raw miniSEED records
+
+`anmo.mseed` and `cola.mseed` contain the original five-minute miniSEED 2 responses delivered by EarthScope. Each holds 6,000 integer samples at 20 Hz. In the 16 COLA records the received timestamps move one microsecond ahead of the nominal grid at sample 4144, return to it at 4548 and move one microsecond ahead again at 4968. Sample numbers start at zero. The reference keeps the timestamp supplied by each record. [COLA archive request](https://service.earthscope.org/fdsnws/dataselect/1/query?net=IU&sta=COLA&loc=00&cha=BHZ&start=2010-02-27T06:30:00.000&end=2010-02-27T06:35:00.000) · [Record times and SHA-256 digests](mseed.json)
+
+EarthScope libmseed 3.6.0 independently decoded both archives and re-encoded COLA as miniSEED 3 with IEEE float64 samples in `cola-f64-v3.mseed`. It read that file back with CRC checking and compared every count and timestamp. The velocity reference for COLA uses its own StationXML and the same NumPy and seismic-response procedure as ANMO. Its absolute peak is 7.81702489 × 10⁻⁷ m/s. [EarthScope Python bindings](https://pypi.org/project/pymseed/1.1.0/) · [FDSN miniSEED 3 record layout](https://docs.fdsn.org/projects/miniseed3/en/latest/definition.html)
+
+The offline check calibrates both original files, selects the float64 COLA channel from a mixed archive supplied on standard input and extracts a ten-second ANMO window from records presented in reverse order. That window begins at 06:32:00.019538000 UTC and ends just before 06:32:10.019538000 UTC. Its 200 samples have their own mean, taper and FFT, and are compared with an independently calculated time-window reference and the matching CSV input.
+
+```sh
+node bin/stationresp.cjs correct-mseed tests/reference/cola.xml --input tests/reference/cola.mseed --unit velocity --band 0.02,0.04,4,8 -o cola-velocity.csv
+python tests/mseed_reference.py
+```
+
+To regenerate the derived miniSEED 3 file, COLA velocities and ANMO window velocities from the original records, use the pinned Python packages in a separate environment.
+
+```sh
+python -m pip install numpy==2.3.5 seismic-response==0.2.0 pymseed==1.1.0
+python tests/mseed_reference.py --regenerate .reference/derived
+```
+
 ## Credit and data use
 
 Albuquerque Seismological Laboratory/USGS (1988), *Global Seismograph Network (GSN – IRIS/USGS)*, International Federation of Digital Seismograph Networks. EarthScope Consortium supplied the archived waveform, station metadata and evaluated response tables through the NSF National Geophysical Facility (NSF award 2435260). The StationXML and FAP files preserve the service response bodies retrieved on 2026-12-05 UTC. [Network DOI](https://doi.org/10.7914/SN/IU) · [EarthScope citation guidance](https://www.earthscope.org/how-to-cite/)

@@ -1,0 +1,116 @@
+{
+  "software": {
+    "numpy": "2.3.5",
+    "seismic-response": "0.2.0",
+    "pymseed": "1.1.0"
+  },
+  "libmseed_version": "3.6.0",
+  "cola": {
+    "source_id": "FDSN:IU_COLA_00_B_H_Z",
+    "start_utc": "2010-02-27T06:30:00.019538000Z",
+    "sample_rate_hz": 20,
+    "sample_count": 6000,
+    "records": [
+      {
+        "start_utc": "2010-02-27T06:30:00.019538000Z",
+        "sample_count": 176
+      },
+      {
+        "start_utc": "2010-02-27T06:30:08.819538000Z",
+        "sample_count": 404
+      },
+      {
+        "start_utc": "2010-02-27T06:30:29.019538000Z",
+        "sample_count": 412
+      },
+      {
+        "start_utc": "2010-02-27T06:30:49.619538000Z",
+        "sample_count": 380
+      },
+      {
+        "start_utc": "2010-02-27T06:31:08.619538000Z",
+        "sample_count": 391
+      },
+      {
+        "start_utc": "2010-02-27T06:31:28.169538000Z",
+        "sample_count": 381
+      },
+      {
+        "start_utc": "2010-02-27T06:31:47.219538000Z",
+        "sample_count": 393
+      },
+      {
+        "start_utc": "2010-02-27T06:32:06.869538000Z",
+        "sample_count": 411
+      },
+      {
+        "start_utc": "2010-02-27T06:32:27.419538000Z",
+        "sample_count": 392
+      },
+      {
+        "start_utc": "2010-02-27T06:32:47.019538000Z",
+        "sample_count": 412
+      },
+      {
+        "start_utc": "2010-02-27T06:33:07.619538000Z",
+        "sample_count": 392
+      },
+      {
+        "start_utc": "2010-02-27T06:33:27.219539000Z",
+        "sample_count": 404
+      },
+      {
+        "start_utc": "2010-02-27T06:33:47.419538000Z",
+        "sample_count": 420
+      },
+      {
+        "start_utc": "2010-02-27T06:34:08.419539000Z",
+        "sample_count": 388
+      },
+      {
+        "start_utc": "2010-02-27T06:34:27.819539000Z",
+        "sample_count": 371
+      },
+      {
+        "start_utc": "2010-02-27T06:34:46.369539000Z",
+        "sample_count": 273
+      }
+    ],
+    "taper_fraction": 0.05,
+    "prefilter_hz": [
+      0.02,
+      0.04,
+      4,
+      8
+    ],
+    "archive": {
+      "file": "cola.mseed",
+      "format": "miniSEED 2",
+      "sha256": "5066e858a7bf932e9f2d2d58c6ddcbbea87be200c5fef47dad3b08aed3e9948f",
+      "url": "https://service.earthscope.org/fdsnws/dataselect/1/query?net=IU&sta=COLA&loc=00&cha=BHZ&start=2010-02-27T06:30:00.000&end=2010-02-27T06:35:00.000"
+    },
+    "float64_v3": {
+      "file": "cola-f64-v3.mseed",
+      "sha256": "1577be046a9bab9f4fc215baa85abb28ebf6b4480169417937a8a60177e203c8"
+    },
+    "stationxml": {
+      "file": "cola.xml",
+      "sha256": "155e42bf97ae7f227a51a4ec1f71cb7fcd8e0ec341b3fcc8fee7be883efa89f1"
+    },
+    "counts_sha256_i32le": "674d365380f41e63084bf3d9fafaf8362830250757a41522af739aed76e127fd",
+    "velocity": {
+      "file": "cola-velocity.f64le.gz",
+      "unit": "m/s",
+      "sha256_uncompressed": "37a830dc0347f40886f535dd41026b010ce5ff051327ab9c66ae50bd86bbeaec"
+    }
+  },
+  "anmo_window": {
+    "first_sample": 2400,
+    "end_sample": 2600,
+    "velocity": {
+      "file": "anmo-window-velocity.f64le.gz",
+      "unit": "m/s",
+      "sha256_uncompressed": "aec031d735e9db5bf8540dd2c57c5a18d379f71eee5efe0535acac090e727f75"
+    }
+  }
+}

@@ -29,14 +29,18 @@ def read_vector(entry, count, dtype):
 
 
 def timestamps(trace):
-    seconds, fraction = trace["start_utc"][:-1].split(".")
-    epoch = datetime.strptime(seconds, "%Y-%m-%dT%H:%M:%S")
-    first_ns = int(fraction.ljust(9, "0"))
     step_ns = 1_000_000_000 // trace["sample_rate_hz"]
-    for i in range(trace["sample_count"]):
-        elapsed, ns = divmod(first_ns + step_ns * i, 1_000_000_000)
-        instant = epoch + timedelta(seconds=elapsed)
-        yield f"{instant:%Y-%m-%dT%H:%M:%S}.{ns:09d}Z"
+    records = trace.get("records", [trace])
+    if sum(record["sample_count"] for record in records) != trace["sample_count"]:
+        raise ValueError("record sample counts disagree with the trace length")
+    for record in records:
+        seconds, fraction = record["start_utc"][:-1].split(".")
+        epoch = datetime.strptime(seconds, "%Y-%m-%dT%H:%M:%S")
+        first_ns = int(fraction.ljust(9, "0"))
+        for i in range(record["sample_count"]):
+            elapsed, ns = divmod(first_ns + step_ns * i, 1_000_000_000)
+            instant = epoch + timedelta(seconds=elapsed)
+            yield f"{instant:%Y-%m-%dT%H:%M:%S}.{ns:09d}Z"
 
 
 def write_counts(path, trace, counts):

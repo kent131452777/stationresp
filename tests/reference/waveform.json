@@ -11,6 +11,7 @@
     8
   ],
   "archive": {
+    "file": "anmo.mseed",
     "url": "https://service.earthscope.org/fdsnws/dataselect/1/query?net=IU&sta=ANMO&loc=00&cha=BHZ&start=2010-02-27T06:30:00.000&end=2010-02-27T06:35:00.000",
     "format": "miniSEED 2",
     "sha256": "c536794e4aaac4797971371eec79ab1b07b7ee17cf236109777c7ead72fe0a55"
