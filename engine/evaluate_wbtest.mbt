@@ -4,6 +4,7 @@ fn stage(
   gain~ : Double = 1.0,
   gain_frequency~ : Double = 1.0,
   unit~ : String = "M/S",
+  output~ : String = "COUNTS",
   number~ : Int32 = 1,
   decimation~ : @model.Decimation? = None,
 ) -> @model.Stage {
@@ -12,7 +13,7 @@ fn stage(
     gain,
     gain_frequency,
     input_unit: unit,
-    output_unit: "COUNTS",
+    output_unit: output,
     filter,
     decimation,
   }
@@ -25,6 +26,7 @@ fn channel(
 ) -> @model.Channel {
   {
     network: "XX",
+    source_id: None,
     station: "TEST",
     location: "",
     channel: "BHZ",
@@ -88,7 +90,7 @@ test "Laplace hertz and radians agree for an RC high pass with the same corner" 
     ])
     let ch = channel([
       stage(filter, gain=3.0),
-      stage(@model.GainOnly, gain=2.0, number=2),
+      stage(@model.GainOnly, gain=2.0, number=2, unit="COUNTS"),
     ])
     let values = run_response(ch, [1.0, 0.0, 1.0, 2.0])
     check_value(values[0], 1.0, 6.0, 6.0)

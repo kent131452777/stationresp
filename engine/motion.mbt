@@ -11,27 +11,8 @@ fn conversion(
     Velocity => 1
     Acceleration => 2
   }
-  let normalized = unit
-    .trim()
-    .to_upper()
-    .replace_all(old=" ", new="")
-    .replace_all(old="SEC", new="S")
-    .replace_all(old="**", new="^")
-  let (length, order) = match normalized.split_once("/") {
-    None => (normalized, 0)
-    Some((length, "S")) => (length, 1)
-    Some((length, "S^2" | "(S^2)" | "S/S" | "S2" | "S²")) => (length, 2)
-    _ =>
-      raise Invalid("input unit '\{unit}' cannot be converted to ground motion")
-  }
-  let scale = match length {
-    "M" => 1.0
-    "CM" => 1.0e2
-    "MM" => 1.0e3
-    "UM" | "ΜM" => 1.0e6
-    "NM" => 1.0e9
-    _ =>
-      raise Invalid("input unit '\{unit}' cannot be converted to ground motion")
+  guard ground_unit(unit) is Some((order, scale)) else {
+    raise Invalid("input unit '\{unit}' cannot be converted to ground motion")
   }
   (order - requested, scale)
 }

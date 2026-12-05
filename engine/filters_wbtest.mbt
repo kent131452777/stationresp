@@ -76,10 +76,11 @@ test "digitizer without coefficients has only a gain and analog coefficients use
     @model.Coefficients(@model.ZTransform, [], []),
     gain=4,
     number=2,
+    unit="V",
   )
   let low_pass = @model.Coefficients(@model.LaplaceHertz, [2.0], [1.0, 2.0])
   check_value(
-    run_response(channel([digitizer, stage(low_pass)]), [0.5])[0],
+    run_response(channel([digitizer, stage(low_pass, output="V")]), [0.5])[0],
     0.5,
     4.0,
     -4.0,
@@ -128,4 +129,99 @@ test "full zero-DC FIR normalizes at a nonzero gain frequency" {
     [1.0],
     "gain frequency",
   )
+}
+
+///|
+test "odd and even centered FIRs expose interior and Nyquist zeros" {
+  let odd = stage(
+    @model.Fir(@model.Odd, [0.5, 0.0]),
+    decimation=decimation(rate=4),
+  )
+  let even = stage(
+    @model.Fir(@model.Even, [0.5]),
+    decimation=decimation(rate=4),
+  )
+  let near = run_response(channel([odd]), [1, 1.000000001])
+  assert_true(near[0].re == 0.0 && near[0].im == 0.0)
+  assert_true(near[1].re < -1.5e-9 && near[1].re > -1.6e-9)
+  let nyquist = run_response(channel([even]), [2])[0]
+  assert_true(nyquist.re == 0.0 && nyquist.im == 0.0)
+  let small = stage(
+    @model.Fir(@model.Odd, [0.5, 1.0e-20]),
+    decimation=decimation(rate=4),
+  )
+  assert_true(run_response(channel([small]), [1])[0].re == 1.0e-20)
+}
+
+///|
+test "digital convolution and IIR coefficients expose cancellation at one third of the sample rate" {
+  // (1+x+x²)(1+2x) vanishes at exp(-2πi/3).
+  let numerator = [1.0, 3.0, 3.0, 2.0]
+  for
+    filter in [
+      @model.Fir(@model.Odd, [1.0, 1.0]),
+      @model.Fir(@model.Asymmetric, numerator),
+      @model.Coefficients(@model.ZTransform, numerator, []),
+      @model.Coefficients(@model.ZTransform, numerator, [2.0, 0.5]),
+    ] {
+    let ch = channel([stage(filter, decimation=decimation(rate=3))])
+    let values = run_response(ch, [1.0, 1.00001])
+    assert_true(values[0].re == 0.0 && values[0].im == 0.0)
+    assert_true(@math.hypot(values[1].re, values[1].im) > 1.0e-7)
+  }
+  let singular = @model.Coefficients(@model.ZTransform, [1], [1, 1, 1])
+  expect_error(
+    channel([stage(singular, decimation=decimation(rate=3))]),
+    [1],
+    "denominator",
+  )
+  let tiny = @model.Coefficients(@model.ZTransform, [1.0e-240], [1])
+  assert_true(
+    run_response(channel([stage(tiny, decimation=decimation(rate=3))]), [1])[0].re ==
+    1.0e-240,
+  )
+}
+
+///|
+test "digital pole-zero notch respects the accuracy of the unit-circle point" {
+  let root : @model.Cpx = { re: 0.5, im: 0.8660254037844386, }
+  let filter = @model.PolesZeros(@model.ZTransform, 1, 0, [root], [])
+  let ch = channel([
+    stage(filter, gain_frequency=0, decimation=decimation(rate=6)),
+  ])
+  let values = run_response(ch, [1, 1.00001])
+  assert_true(values[0].re == 0.0 && values[0].im == 0.0)
+  assert_true(@math.hypot(values[1].re, values[1].im) > 1.0e-6)
+  // DC is an exactly representable complex point and this root is distinct.
+  let neighbor = @model.PolesZeros(
+    @model.ZTransform,
+    1,
+    0,
+    [{ re: 0.9999999999999999, im: 0, }],
+    [],
+  )
+  let close = run_response(
+      channel([stage(neighbor, gain_frequency=0, decimation=decimation(rate=6))]),
+      [0],
+    )[0]
+  assert_true(close.re > 1.0e-16 && close.re < 1.2e-16)
+}
+
+///|
+test "coefficient cancellations at an exact quadrant retain their representable remainder" {
+  for
+    (numerator, expected) in [
+      ([1.0e-20, 1.0, -1.0e-20, -1.0], 0.0),
+      ([1.0, -1.0, 1.0e-20], 1.0e-20),
+    ] {
+    let filter = @model.Coefficients(@model.ZTransform, numerator, [1.0])
+    let value = run_response(
+        channel([stage(filter, decimation=decimation())]),
+        [0],
+      )[0]
+    assert_true(
+      value.re == expected && value.im == 0,
+      msg="expected \{expected}, got \{value.re} + \{value.im}i",
+    )
+  }
 }

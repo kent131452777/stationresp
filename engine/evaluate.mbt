@@ -11,7 +11,7 @@ priv enum Transfer {
   Flat
   Roots(Axis, Array[@model.Cpx], Array[@model.Cpx])
   Rational(Axis, Array[Double], Array[Double])
-  FirTaps(@model.Symmetry, Array[Double], Double, Double)
+  FirTaps(FirResponse)
   Tabulated(ResponseTable)
 }
 
@@ -45,19 +45,28 @@ fn Transfer::at(
 ) -> @model.Cpx raise ResponseError {
   let unscaled : @model.Cpx = match self {
     Flat => return { re: scale, im: 0, }
-    Roots(axis, zeros, poles) =>
-      return roots_response(axis.point(frequency), zeros, poles, scale)
+    Roots(axis, zeros, poles) => {
+      let point = axis.point(frequency)
+      // Evaluating sin/cos between the axes introduces coordinate uncertainty.
+      // At the four exact quadrants even two neighboring float values differ.
+      let tolerance = if axis is UnitCircle(_) && point.re != 0 && point.im != 0 {
+        4.0 * FLOAT_EPSILON
+      } else {
+        0.0
+      }
+      return roots_response(point, zeros, poles, scale, tolerance)
+    }
     Rational(axis, numerator, denominator) => {
       let point = axis.point(frequency, inverse_z=true)
-      let top = polynomial(numerator, point)
+      let digital = axis is UnitCircle(_)
+      let top = polynomial(numerator, point, digital~)
       if denominator.is_empty() {
         top
       } else {
-        divide(top, polynomial(denominator, point))
+        divide(top, polynomial(denominator, point, digital~))
       }
     }
-    FirTaps(symmetry, taps, rate, correction) =>
-      fir_response(symmetry, taps, rate, correction, frequency)
+    FirTaps(filter) => filter.at(frequency)
     Tabulated(table) => table.at(frequency)
   }
   { re: scale * unscaled.re, im: scale * unscaled.im, }
@@ -71,6 +80,7 @@ fn roots_response(
   zeros : Array[@model.Cpx],
   poles : Array[@model.Cpx],
   scale : Double,
+  tolerance : Double,
 ) -> @model.Cpx raise ResponseError {
   let mut log_amplitude = @math.ln(scale.abs())
   let mut phase = 0.0
@@ -79,7 +89,7 @@ fn roots_response(
     for root in roots {
       let re = argument.re - root.re
       let im = argument.im - root.im
-      if re == 0.0 && im == 0.0 {
+      if re.abs() <= tolerance && im.abs() <= tolerance {
         zero_order += sign
       } else {
         log_amplitude += sign.to_double() * @math.ln(@math.hypot(re, im))
@@ -219,7 +229,6 @@ fn evaluate_channel(
   }
   let ordered = channel.stages.copy()
   ordered.sort_by_key(stage => stage.number)
-  let mut input_unit = ordered[0].input_unit
   let mut reference = 0.0
   for index, stage in ordered {
     guard stage.number > 0 &&
@@ -230,6 +239,7 @@ fn evaluate_channel(
       reference = stage.gain_frequency
     }
   }
+  let mut input_unit = check_stage_units(ordered)
   if channel.sensitivity is Some(sensitivity) {
     if input_unit.trim().is_empty() {
       input_unit = sensitivity.input_unit
