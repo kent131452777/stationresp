@@ -9,7 +9,9 @@ const TAU : Double = 6.283185307179586
 ///|
 priv enum Transfer {
   Flat
-  Roots(@model.Domain, Array[@model.Cpx], Array[@model.Cpx])
+  Roots(Axis, Array[@model.Cpx], Array[@model.Cpx])
+  Rational(Axis, Array[Double], Array[Double])
+  FirTaps(@model.Symmetry, Array[Double], Double, Double)
 }
 
 ///|
@@ -41,15 +43,19 @@ fn Transfer::at(
 ) -> @model.Cpx raise ResponseError {
   match self {
     Flat => { re: 1, im: 0, }
-    Roots(domain, zeros, poles) => {
-      let argument : @model.Cpx = match domain {
-        LaplaceHertz => { re: 0, im: frequency, }
-        LaplaceRadians => { re: 0, im: TAU * frequency, }
-        ZTransform =>
-          raise Invalid("digital poles and zeros need an input sample rate")
+    Roots(axis, zeros, poles) =>
+      roots_response(axis.point(frequency), zeros, poles)
+    Rational(axis, numerator, denominator) => {
+      let point = axis.point(frequency, inverse_z=true)
+      let top = polynomial(numerator, point)
+      if denominator.is_empty() {
+        top
+      } else {
+        divide(top, polynomial(denominator, point))
       }
-      roots_response(argument, zeros, poles)
     }
+    FirTaps(symmetry, taps, rate, correction) =>
+      fir_response(symmetry, taps, rate, correction, frequency)
   }
 }
 
@@ -113,6 +119,15 @@ fn prepare(
   guard valid_frequency(stage.gain_frequency) else {
     raise Invalid("invalid gain frequency")
   }
+  if stage.decimation is Some(d) {
+    guard d.input_rate.is_finite() && d.input_rate > 0.0 else {
+      raise Invalid("decimation input sample rate must be finite and positive")
+    }
+    guard d.factor > 0 && d.delay.is_finite() && d.correction.is_finite() else {
+      raise Invalid("invalid decimation factor or time correction")
+    }
+  }
+  let shifted = stage.gain_frequency != reference
   let (transfer, normalization, reset) = match stage.filter {
     GainOnly => (Flat, 1.0, false)
     PolesZeros(domain, a0, norm_frequency, zeros, poles) => {
@@ -122,14 +137,37 @@ fn prepare(
       guard zeros.all(finite) && poles.all(finite) else {
         raise Invalid("non-finite pole or zero root")
       }
-      (
-        Roots(domain, zeros, poles),
-        a0,
-        norm_frequency != reference || stage.gain_frequency != reference,
-      )
+      if domain == @model.ZTransform && zeros.is_empty() && poles.is_empty() {
+        (Flat, 1.0, false)
+      } else {
+        (
+          Roots(axis_for(domain, stage.decimation), zeros, poles),
+          a0,
+          norm_frequency != reference || shifted,
+        )
+      }
+    }
+    Fir(symmetry, taps) =>
+      (prepare_fir(symmetry, taps, stage.decimation), 1.0, shifted)
+    Coefficients(domain, numerator, denominator) => {
+      let transfer = if numerator.is_empty() && denominator.is_empty() {
+        Flat
+      } else if domain == @model.ZTransform && denominator.is_empty() {
+        prepare_fir(@model.Asymmetric, numerator, stage.decimation)
+      } else {
+        guard !numerator.is_empty() else {
+          raise Invalid("missing numerator coefficients")
+        }
+        guard numerator.all(x => x.is_finite()) &&
+          denominator.all(x => x.is_finite()) else {
+          raise Invalid("non-finite coefficient")
+        }
+        Rational(axis_for(domain, stage.decimation), numerator, denominator)
+      }
+      (transfer, 1.0, shifted)
     }
     Unsupported(name) => raise Invalid("unsupported filter \{name}")
-    _ => raise Invalid("unsupported filter")
+    ResponseList(_) => raise Invalid("unsupported response list")
   }
   // evalresp transfers the gain to the overall reference when either reference
   // differs. In the cascade the two overall-reference factors cancel exactly.
