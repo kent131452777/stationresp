@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "kent131452777/stationresp/bridge"
+
+// Values
+pub fn correct_spectrum(String, String, String, FixedArray[Double], FixedArray[Double], String) -> FixedArray[Double]
+
+pub fn correct_wave(String, String, String, FixedArray[Double], FixedArray[Double], String, Double) -> FixedArray[Double]
+
+pub fn describe(String, String, String) -> String
+
+pub fn evaluate(String, String, String, FixedArray[Double], String) -> FixedArray[Double]
+
+pub fn inventory(String) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
