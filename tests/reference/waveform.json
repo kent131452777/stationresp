@@ -1,0 +1,35 @@
+{
+  "source_id": "FDSN:IU_ANMO_00_B_H_Z",
+  "start_utc": "2010-02-27T06:30:00.019538000Z",
+  "sample_rate_hz": 20,
+  "sample_count": 6000,
+  "taper_fraction": 0.05,
+  "prefilter_hz": [
+    0.02,
+    0.04,
+    4,
+    8
+  ],
+  "archive": {
+    "url": "https://service.earthscope.org/fdsnws/dataselect/1/query?net=IU&sta=ANMO&loc=00&cha=BHZ&start=2010-02-27T06:30:00.000&end=2010-02-27T06:35:00.000",
+    "format": "miniSEED 2",
+    "sha256": "c536794e4aaac4797971371eec79ab1b07b7ee17cf236109777c7ead72fe0a55"
+  },
+  "counts": {
+    "file": "anmo-counts.i32le.gz",
+    "sha256_uncompressed": "35e05b627910dde0e316422d4079ed72bd4caef29e279d960499f5585c9db6e6"
+  },
+  "stationxml": {
+    "file": "anmo.xml",
+    "sha256": "4776bf835f669f6af433770ff67ebbe07955136a4a90c077baa600c72da7c1a0"
+  },
+  "software": {
+    "numpy": "2.3.5",
+    "seismic-response": "0.2.0"
+  },
+  "velocity": {
+    "file": "anmo-velocity.f64le.gz",
+    "unit": "m/s",
+    "sha256_uncompressed": "85bb76d20dd230fa473da95394c3c58f8083bb24429952c9d68fbc9ed8f648ed"
+  }
+}
