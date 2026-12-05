@@ -26,6 +26,7 @@ jobs:
           version: '1.0.0-rc1+3c0520448'
           core-version: '1.0.0-rc1+3c0520448'
       - run: moon version --all
+      - run: moon update
       - run: moon fmt --check
       - run: moon check --target all --deny-warn
       - run: moon build --target all --deny-warn

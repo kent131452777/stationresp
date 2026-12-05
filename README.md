@@ -39,7 +39,13 @@ node bin/stationresp.cjs check tests/reference/cola.xml --id IU.COLA.00.BHZ --ti
 
 ## 在 MoonBit 中使用
 
-模块名为 `kent131452777/stationresp`。从源码集成时，可在两个项目的父目录运行 `moon work init stationresp your-app`，其中 `your-app` 为使用方的模块目录。在它的 `moon.mod` 的 `import` 中加入 `"kent131452777/stationresp@0.1.0"`，再按下面的方式从 `moon.pkg` 导入。解析一次 StationXML 后，即可为同一份清单选择多段观测。
+在使用方的模块目录运行以下命令，即可从 MoonCakes 安装。公开接口与类型可在包页面查询。[MoonCakes API](https://mooncakes.io/docs/kent131452777/stationresp)
+
+```sh
+moon add kent131452777/stationresp
+```
+
+在需要调用它的包的 `moon.pkg` 中导入模块。解析一次 StationXML 后，即可为同一份清单选择多段观测。
 
 ```moonbit
 import {
