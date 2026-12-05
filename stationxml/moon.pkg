@@ -1,5 +1,7 @@
 import {
   "kent131452777/stationresp/model",
   "Milky2018/xml",
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/math",
   "moonbitlang/core/string",
 }

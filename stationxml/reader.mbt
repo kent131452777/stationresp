@@ -205,7 +205,8 @@ fn enter(
       Station(network, Element::new(e, line).scope())
     (Some(Station(network, station)), "Channel") =>
       Channel(network, station, Element::new(e, line))
-    (Some(Channel(_, _, p)), "SampleRate" | "Response") | (Some(Field(p)), _) => {
+    (Some(Channel(_, _, p)), "SampleRate" | "SampleRateRatio" | "Response")
+    | (Some(Field(p)), _) => {
       let child = Element::new(e, line)
       p.children.push(child)
       Field(child)
@@ -228,13 +229,14 @@ fn finish(
     .bind(e => e.one("InstrumentSensitivity"))
     .map(sensitivity)
   inventory.push({
+    source_id: node.attr("sourceID"),
     network: network.code,
     station: station.code,
     location: node.required_attr("locationCode"),
     channel: node.code(),
     epoch: node.epoch(),
     parents: [network.epoch, station.epoch],
-    sample_rate: node.one("SampleRate").map(e => e.decimal()),
+    sample_rate: channel_rate(node),
     sensitivity: reported,
     stages: response.map(read_staged_response).unwrap_or([]),
   })
