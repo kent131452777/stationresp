@@ -173,3 +173,18 @@ test "checks stage numbering, finite roots and the gain reference" {
     "gain frequency",
   )
 }
+
+///|
+test "pole-zero normalization preserves representable values across a wide dynamic range" {
+  for
+    (root, a0, expected) in [
+      (-1.0e-200, 1.0e300, 1.0e-100),
+      (-1.0e200, 1.0e-300, 1.0e100),
+    ] {
+    let z : @model.Cpx = { re: root, im: 0, }
+    let filter = @model.PolesZeros(@model.LaplaceRadians, a0, 1.0, [z, z], [])
+    let value = run_response(channel([stage(filter)]), [0.0])[0]
+    assert_true((value.re / expected - 1.0).abs() < 1.0e-12)
+    assert_true(value.im == 0.0)
+  }
+}

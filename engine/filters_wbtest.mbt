@@ -112,11 +112,20 @@ test "digital stages reject missing rates, invalid coefficients and singular den
 }
 
 ///|
-test "full non-lowpass FIR with zero DC rejects ambiguous evalresp normalization" {
+test "full zero-DC FIR normalizes at a nonzero gain frequency" {
   let high_pass = @model.Fir(@model.Asymmetric, [1.0, -1.0])
+  let values = run_response(
+    channel([
+      stage(high_pass, gain=2, gain_frequency=2, decimation=decimation()),
+    ]),
+    [0, 2, 4],
+  )
+  check_value(values[0], 0, 0, 0)
+  check_value(values[1], 2, 1.4142135623730951, 1.4142135623730951)
+  check_value(values[2], 4, 2.8284271247461903, 0)
   expect_error(
-    channel([stage(high_pass, decimation=decimation())]),
+    channel([stage(high_pass, gain_frequency=0, decimation=decimation())]),
     [1.0],
-    "DC",
+    "gain frequency",
   )
 }

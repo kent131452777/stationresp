@@ -12,6 +12,7 @@ priv enum Transfer {
   Roots(Axis, Array[@model.Cpx], Array[@model.Cpx])
   Rational(Axis, Array[Double], Array[Double])
   FirTaps(@model.Symmetry, Array[Double], Double, Double)
+  Tabulated(ResponseTable)
 }
 
 ///|
@@ -40,11 +41,12 @@ fn valid_frequency(frequency : Double) -> Bool {
 fn Transfer::at(
   self : Transfer,
   frequency : Double,
+  scale~ : Double = 1.0,
 ) -> @model.Cpx raise ResponseError {
-  match self {
-    Flat => { re: 1, im: 0, }
+  let unscaled : @model.Cpx = match self {
+    Flat => return { re: scale, im: 0, }
     Roots(axis, zeros, poles) =>
-      roots_response(axis.point(frequency), zeros, poles)
+      return roots_response(axis.point(frequency), zeros, poles, scale)
     Rational(axis, numerator, denominator) => {
       let point = axis.point(frequency, inverse_z=true)
       let top = polynomial(numerator, point)
@@ -56,7 +58,9 @@ fn Transfer::at(
     }
     FirTaps(symmetry, taps, rate, correction) =>
       fir_response(symmetry, taps, rate, correction, frequency)
+    Tabulated(table) => table.at(frequency)
   }
+  { re: scale * unscaled.re, im: scale * unscaled.im, }
 }
 
 ///|
@@ -66,8 +70,9 @@ fn roots_response(
   argument : @model.Cpx,
   zeros : Array[@model.Cpx],
   poles : Array[@model.Cpx],
+  scale : Double,
 ) -> @model.Cpx raise ResponseError {
-  let mut log_amplitude = 0.0
+  let mut log_amplitude = @math.ln(scale.abs())
   let mut phase = 0.0
   let mut zero_order = 0
   for (roots, sign) in [(zeros, 1), (poles, -1)] {
@@ -88,7 +93,8 @@ fn roots_response(
   if zero_order > 0 {
     return { re: 0, im: 0, }
   }
-  let amplitude = @math.exp(log_amplitude)
+  let magnitude = @math.exp(log_amplitude)
+  let amplitude = if scale < 0.0 { -magnitude } else { magnitude }
   { re: amplitude * @math.cos(phase), im: amplitude * @math.sin(phase), }
 }
 
@@ -147,13 +153,12 @@ fn prepare(
         )
       }
     }
-    Fir(symmetry, taps) =>
-      (prepare_fir(symmetry, taps, stage.decimation), 1.0, shifted)
+    Fir(symmetry, taps) => (prepare_fir(symmetry, taps, stage), 1.0, shifted)
     Coefficients(domain, numerator, denominator) => {
       let transfer = if numerator.is_empty() && denominator.is_empty() {
         Flat
       } else if domain == @model.ZTransform && denominator.is_empty() {
-        prepare_fir(@model.Asymmetric, numerator, stage.decimation)
+        prepare_fir(@model.Asymmetric, numerator, stage)
       } else {
         guard !numerator.is_empty() else {
           raise Invalid("missing numerator coefficients")
@@ -167,7 +172,7 @@ fn prepare(
       (transfer, 1.0, shifted)
     }
     Unsupported(name) => raise Invalid("unsupported filter \{name}")
-    ResponseList(_) => raise Invalid("unsupported response list")
+    ResponseList(points) => (Tabulated(prepare_table(points)), 1.0, false)
   }
   // evalresp transfers the gain to the overall reference when either reference
   // differs. In the cascade the two overall-reference factors cancel exactly.
@@ -251,16 +256,11 @@ fn evaluate_channel(
     }
     let mut value : @model.Cpx = { re: 1, im: 0, }
     for stage in stages {
-      let z = stage.transfer.at(frequency) catch {
+      let z = stage.transfer.at(frequency, scale=stage.scale) catch {
         Invalid(message) =>
-          raise Invalid(
-            "stage \{stage.number} at \{frequency} Hz has a \{message}",
-          )
+          raise Invalid("\{message} (stage \{stage.number}, \{frequency} Hz)")
       }
-      value = multiply(value, {
-        re: stage.scale * z.re,
-        im: stage.scale * z.im,
-      })
+      value = multiply(value, z)
       guard finite(value) else {
         raise Invalid(
           "non-finite response at stage \{stage.number}, \{frequency} Hz",

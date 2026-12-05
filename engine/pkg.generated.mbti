@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "kent131452777/stationresp/engine"
+
+import {
+  "kent131452777/stationresp/model",
+}
+
+// Values
+pub fn evaluate(@model.Channel, Array[Double], motion? : @model.Motion) -> Result[Array[@model.Value], String]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

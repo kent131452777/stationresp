@@ -85,12 +85,12 @@ fn divide(
 fn prepare_fir(
   symmetry : @model.Symmetry,
   taps : Array[Double],
-  decimation : @model.Decimation?,
+  stage : @model.Stage,
 ) -> Transfer raise ResponseError {
   if taps.is_empty() {
     return Flat
   }
-  guard decimation is Some(d) else {
+  guard stage.decimation is Some(d) else {
     raise Invalid("FIR needs a decimation input sample rate")
   }
   guard taps.all(x => x.is_finite()) else {
@@ -102,11 +102,29 @@ fn prepare_fir(
   // evalresp checks the DC sum only for a full list of taps, before detecting
   // exact mirror symmetry. Pre-normalized partial lists retain their scale.
   let sum = taps.fold(init=0.0, (acc, tap) => acc + tap)
-  guard sum.is_finite() && sum != 0.0 else {
-    raise Invalid("cannot normalize a full FIR with zero or non-finite DC sum")
-  }
+  guard sum.is_finite() else { raise Invalid("non-finite FIR coefficient sum") }
   let normalized = if sum < 0.98 || sum > 1.02 {
-    taps.map(tap => tap / sum)
+    let total_abs = taps.fold(init=0.0, (acc, tap) => acc + tap.abs())
+    let roundoff = total_abs *
+      (2.220446049250313e-16 * taps.length().to_double())
+    // A high-pass filter has no DC gain to normalize. Its stated stage gain
+    // anchors the response at the recorded calibration frequency instead.
+    let divisor = if sum.abs() <= roundoff {
+      let at_gain = polynomial(
+        taps,
+        UnitCircle(d.input_rate).point(stage.gain_frequency, inverse_z=true),
+      )
+      let amplitude = @math.hypot(at_gain.re, at_gain.im)
+      guard amplitude.is_finite() && amplitude > roundoff else {
+        raise Invalid(
+          "FIR has zero response at gain frequency \{stage.gain_frequency} Hz",
+        )
+      }
+      amplitude
+    } else {
+      sum
+    }
+    taps.map(tap => tap / divisor)
   } else {
     taps
   }
