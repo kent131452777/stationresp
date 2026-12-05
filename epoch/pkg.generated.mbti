@@ -14,6 +14,8 @@ pub fn check_grid(Array[String], Double) -> Result[Unit, String]
 
 pub fn compare_time(String, String) -> Result[Int32, String]
 
+pub fn effective_interval(@model.Channel) -> Result[(UtcInstant?, UtcInstant?), String]
+
 pub fn select(Array[@model.Channel], String, String) -> Result[@model.Channel, String]
 
 pub fn select_window(Array[@model.Channel], String, String, String) -> Result[@model.Channel, String]
@@ -28,6 +30,7 @@ pub struct UtcInstant {
 pub fn UtcInstant::from_ordinal(Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Self, String]
 pub fn UtcInstant::offset(Self, Int64, Int32) -> Result[Self, String]
 pub fn UtcInstant::parse(String) -> Result[Self, String]
+pub fn UtcInstant::shift_ns(Self, Int64) -> Result[Self, String]
 pub fn UtcInstant::to_utc(Self) -> String
 
 // Type aliases
