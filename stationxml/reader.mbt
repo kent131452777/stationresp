@@ -201,7 +201,7 @@ fn finish(
     parents: [network.epoch, station.epoch],
     sample_rate: node.one("SampleRate").map(e => e.decimal()),
     sensitivity: reported,
-    stages: [],
+    stages: response.map(read_staged_response).unwrap_or([]),
   })
 }
 
