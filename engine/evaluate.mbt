@@ -190,8 +190,9 @@ fn prepare(
 
 ///|
 /// Evaluate the forward response at each nonnegative frequency in the supplied
-/// order. Each result is the complex output per unit of input. Stage gains and
-/// filter normalizations carry the calibration through the full cascade.
+/// order. Native uses the recorded input unit. Displacement, Velocity and
+/// Acceleration give output per metre, metre/second and metre/second².
+/// Stage gains and filter normalizations carry the full calibration.
 pub fn evaluate(
   channel : @model.Channel,
   frequencies : Array[Double],
@@ -211,11 +212,9 @@ fn evaluate_channel(
   guard !channel.stages.is_empty() else {
     raise Invalid("channel has no response stages")
   }
-  guard motion == @model.Native else {
-    raise Invalid("unsupported motion unit")
-  }
   let ordered = channel.stages.copy()
   ordered.sort_by_key(stage => stage.number)
+  let mut input_unit = ordered[0].input_unit
   let mut reference = 0.0
   for index, stage in ordered {
     guard stage.number > 0 &&
@@ -227,6 +226,9 @@ fn evaluate_channel(
     }
   }
   if channel.sensitivity is Some(sensitivity) {
+    if input_unit.trim().is_empty() {
+      input_unit = sensitivity.input_unit
+    }
     guard sensitivity.value.is_finite() &&
       valid_frequency(sensitivity.frequency) else {
       raise Invalid("invalid instrument sensitivity or frequency")
@@ -235,6 +237,7 @@ fn evaluate_channel(
       reference = sensitivity.frequency
     }
   }
+  let (power, units_per_metre) = conversion(input_unit, motion)
   let stages = ordered.map(stage => {
     prepare(stage, reference) catch {
       Invalid(message) => raise Invalid("stage \{stage.number} \{message}")
@@ -264,6 +267,10 @@ fn evaluate_channel(
         )
       }
     }
-    { frequency, re: value.re, im: value.im, }
+    let z = convert_motion(value, TAU * frequency, power, units_per_metre)
+    guard finite(z) else {
+      raise Invalid("non-finite converted response at \{frequency} Hz")
+    }
+    { frequency, re: z.re, im: z.im, }
   })
 }
