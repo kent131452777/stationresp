@@ -1,0 +1,89 @@
+{
+  "retrieved_utc": "2026-12-05",
+  "cases": [
+    {
+      "id": "IU.ANMO.00.BHZ",
+      "time": "2010-02-27T06:30:00Z",
+      "xml": "anmo.xml",
+      "units": {
+        "native": "anmo-velocity.fap",
+        "velocity": "anmo-velocity.fap",
+        "displacement": "anmo-displacement.fap",
+        "acceleration": "anmo-acceleration.fap"
+      }
+    },
+    {
+      "id": "IU.COLA.00.BHZ",
+      "time": "2010-02-27T06:30:00Z",
+      "xml": "cola.xml",
+      "units": {
+        "native": "cola-velocity.fap",
+        "velocity": "cola-velocity.fap",
+        "displacement": "cola-displacement.fap",
+        "acceleration": "cola-acceleration.fap"
+      }
+    },
+    {
+      "id": "IU.ANMO.00.BHZ",
+      "time": "2008-06-30T19:59:59Z",
+      "xml": "anmo-epochs.xml",
+      "units": {
+        "velocity": "anmo-before-velocity.fap"
+      }
+    },
+    {
+      "id": "IU.ANMO.00.BHZ",
+      "time": "2008-06-30T20:00:01Z",
+      "xml": "anmo-epochs.xml",
+      "units": {
+        "velocity": "anmo-after-velocity.fap"
+      }
+    }
+  ],
+  "files": {
+    "anmo-acceleration.fap": {
+      "url": "https://service.earthscope.org/irisws/evalresp/1/query?net=IU&sta=ANMO&loc=00&cha=BHZ&time=2010-02-27T06:30:00&minfreq=0.0001&maxfreq=9&nfreq=31&spacing=log&units=acc&output=fap",
+      "sha256": "6432afb51087b88dcd6cc6f1f97d37a6cc5ff432c40820e69797a25e0ccf3b51"
+    },
+    "anmo-after-velocity.fap": {
+      "url": "https://service.earthscope.org/irisws/evalresp/1/query?net=IU&sta=ANMO&loc=00&cha=BHZ&time=2008-06-30T20:00:01&minfreq=0.01&maxfreq=1&nfreq=3&spacing=log&units=vel&output=fap",
+      "sha256": "d72e0b4f3237cb63266f7a65bce1704d210117d194c0abdc32e2611ab6b4248c"
+    },
+    "anmo-before-velocity.fap": {
+      "url": "https://service.earthscope.org/irisws/evalresp/1/query?net=IU&sta=ANMO&loc=00&cha=BHZ&time=2008-06-30T19:59:59&minfreq=0.01&maxfreq=1&nfreq=3&spacing=log&units=vel&output=fap",
+      "sha256": "36f1e76774c9fd2e9278e5a65346c224de95df195209631c83b4a1c8425d4bbb"
+    },
+    "anmo-displacement.fap": {
+      "url": "https://service.earthscope.org/irisws/evalresp/1/query?net=IU&sta=ANMO&loc=00&cha=BHZ&time=2010-02-27T06:30:00&minfreq=0.0001&maxfreq=9&nfreq=31&spacing=log&units=dis&output=fap",
+      "sha256": "47b04d069e6708ac7bd9c0590d018779f637acba519653d054806282fea134dc"
+    },
+    "anmo-epochs.xml": {
+      "url": "https://service.earthscope.org/fdsnws/station/1/query?net=IU&sta=ANMO&loc=00&cha=BHZ&starttime=2008-06-30T19:59:59&endtime=2008-06-30T20:00:01&level=response&format=xml",
+      "sha256": "5a317ed2efa81a6ff8be956d85b44e01dde045ee3dfa23abe3138ff3a236243b"
+    },
+    "anmo-velocity.fap": {
+      "url": "https://service.earthscope.org/irisws/evalresp/1/query?net=IU&sta=ANMO&loc=00&cha=BHZ&time=2010-02-27T06:30:00&minfreq=0.0001&maxfreq=9&nfreq=31&spacing=log&units=vel&output=fap",
+      "sha256": "ff6d063b593f91dd3fdf244bdc9ab0f280ca7f391f38d8e35cde1ff05da52b1f"
+    },
+    "anmo.xml": {
+      "url": "https://service.earthscope.org/fdsnws/station/1/query?net=IU&sta=ANMO&loc=00&cha=BHZ&starttime=2010-02-27T06:30:00&endtime=2010-02-27T06:30:00&level=response&format=xml",
+      "sha256": "4776bf835f669f6af433770ff67ebbe07955136a4a90c077baa600c72da7c1a0"
+    },
+    "cola-acceleration.fap": {
+      "url": "https://service.earthscope.org/irisws/evalresp/1/query?net=IU&sta=COLA&loc=00&cha=BHZ&time=2010-02-27T06:30:00&minfreq=0.0001&maxfreq=9&nfreq=31&spacing=log&units=acc&output=fap",
+      "sha256": "30312585ddd2877f589d4c1ad0de665fdbd27c605e95b95742a9a567b51f28f2"
+    },
+    "cola-displacement.fap": {
+      "url": "https://service.earthscope.org/irisws/evalresp/1/query?net=IU&sta=COLA&loc=00&cha=BHZ&time=2010-02-27T06:30:00&minfreq=0.0001&maxfreq=9&nfreq=31&spacing=log&units=dis&output=fap",
+      "sha256": "dd5628d18899b39b989ac17410f510c26ae1c3113812c5bb8472770d27ad72c3"
+    },
+    "cola-velocity.fap": {
+      "url": "https://service.earthscope.org/irisws/evalresp/1/query?net=IU&sta=COLA&loc=00&cha=BHZ&time=2010-02-27T06:30:00&minfreq=0.0001&maxfreq=9&nfreq=31&spacing=log&units=vel&output=fap",
+      "sha256": "bfb7f786e506da7a7059502e5000f44474afd9c5effc020900e19ab543816bdc"
+    },
+    "cola.xml": {
+      "url": "https://service.earthscope.org/fdsnws/station/1/query?net=IU&sta=COLA&loc=00&cha=BHZ&starttime=2010-02-27T06:30:00&endtime=2010-02-27T06:30:00&level=response&format=xml",
+      "sha256": "155e42bf97ae7f227a51a4ec1f71cb7fcd8e0ec341b3fcc8fee7be883efa89f1"
+    }
+  }
+}
