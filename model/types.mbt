@@ -1,4 +1,5 @@
-///| Complex number in Cartesian coordinates.
+///|
+/// Complex number in Cartesian coordinates.
 #derive(Debug, Eq)
 pub(all) struct Cpx {
   re : Double
@@ -29,7 +30,8 @@ pub(all) struct TablePoint {
   phase : Double
 }
 
-///| Filters retain the convention and normalization supplied by the station.
+///|
+/// Filters retain the convention and normalization supplied by the station.
 #derive(Debug, Eq)
 pub(all) enum Filter {
   GainOnly
@@ -44,8 +46,8 @@ pub(all) enum Filter {
 #derive(Debug, Eq)
 pub(all) struct Decimation {
   input_rate : Double
-  factor : Int
-  offset : Int
+  factor : Int32
+  offset : Int32
   delay : Double
   correction : Double
 }
@@ -53,7 +55,7 @@ pub(all) struct Decimation {
 ///|
 #derive(Debug, Eq)
 pub(all) struct Stage {
-  number : Int
+  number : Int32
   gain : Double
   gain_frequency : Double
   input_unit : String
@@ -101,7 +103,8 @@ pub(all) enum Motion {
   Acceleration
 }
 
-///| Forward instrument response in counts per unit of ground motion.
+///|
+/// Forward instrument response in counts per unit of ground motion.
 #derive(Debug, Eq)
 pub(all) struct Value {
   frequency : Double

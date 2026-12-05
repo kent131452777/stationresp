@@ -60,12 +60,12 @@ pub fn check_grid(times : Array[String], rate : Double) -> Result[Unit, String] 
   }
   try {
     let origin = clock(times[0])
+    let origin_seconds = origin.continuous_seconds()
     let tolerance = 0.000002001.min(0.05 / rate)
     let mut previous = origin
     for i in 1..<times.length() {
       let current = clock(times[i])
-      let seconds = (current.seconds - origin.seconds).to_double() +
-        (current.leap - origin.leap).to_double() +
+      let seconds = (current.continuous_seconds() - origin_seconds).to_double() +
         (current.fraction - origin.fraction).to_double() * 1.0e-9
       guard current > previous &&
         (seconds - i.to_double() / rate).abs() <= tolerance else {
