@@ -33,6 +33,8 @@ jobs:
       - run: moon run examples/response --target js --deny-warn
       - run: moon info --target js
       - run: git diff --exit-code -- "*.mbti"
+      - name: Exercise the distributed command before rebuilding it
+        run: node --test tests/cli.test.cjs
       - run: node tools/build.cjs
       - run: node --test tests/cli.test.cjs
       - run: python tests/reference_check.py
