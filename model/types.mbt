@@ -105,7 +105,7 @@ pub(all) enum Motion {
 }
 
 ///|
-/// Forward instrument response in counts per unit of ground motion.
+/// Forward instrument response in recorded output units per input unit.
 #derive(Debug, Eq)
 pub(all) struct Value {
   frequency : Double

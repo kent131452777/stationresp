@@ -23,6 +23,7 @@ fn stage(
 fn channel(
   stages : Array[@model.Stage],
   sensitivity~ : @model.Sensitivity? = None,
+  sample_rate? : Double,
 ) -> @model.Channel {
   {
     network: "XX",
@@ -32,7 +33,7 @@ fn channel(
     channel: "BHZ",
     epoch: { start: None, end: None, },
     parents: [],
-    sample_rate: Some(4.0),
+    sample_rate,
     stages,
     sensitivity,
   }
