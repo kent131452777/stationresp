@@ -1,0 +1,114 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "kent131452777/stationresp/model"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Channel {
+  network : String
+  station : String
+  location : String
+  channel : String
+  epoch : Epoch
+  parents : Array[Epoch]
+  sample_rate : Double?
+  sensitivity : Sensitivity?
+  stages : Array[Stage]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Cpx {
+  re : Double
+  im : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Decimation {
+  input_rate : Double
+  factor : Int32
+  offset : Int32
+  delay : Double
+  correction : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Domain {
+  LaplaceRadians
+  LaplaceHertz
+  ZTransform
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Epoch {
+  start : String?
+  end : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Filter {
+  GainOnly
+  PolesZeros(Domain, Double, Double, Array[Cpx], Array[Cpx])
+  Coefficients(Domain, Array[Double], Array[Double])
+  Fir(Symmetry, Array[Double])
+  ResponseList(Array[TablePoint])
+  Unsupported(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Motion {
+  Native
+  Displacement
+  Velocity
+  Acceleration
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Sensitivity {
+  value : Double
+  frequency : Double
+  input_unit : String
+  output_unit : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Stage {
+  number : Int32
+  gain : Double
+  gain_frequency : Double
+  input_unit : String
+  output_unit : String
+  filter : Filter
+  decimation : Decimation?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Symmetry {
+  Asymmetric
+  Odd
+  Even
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TablePoint {
+  frequency : Double
+  amplitude : Double
+  phase : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Value {
+  frequency : Double
+  re : Double
+  im : Double
+}
+
+// Type aliases
+
+// Traits
