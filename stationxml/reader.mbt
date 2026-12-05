@@ -97,8 +97,11 @@ fn Element::value(self : Element) -> String raise ReadError {
 }
 
 ///|
-fn Element::decimal(self : Element) -> Double raise ReadError {
+fn Element::decimal(self : Element, empty? : Double) -> Double raise ReadError {
   let text = self.value()
+  if text.is_empty() && empty is Some(value) {
+    return value
+  }
   guard text.all(c => c.is_ascii_digit() || c is ('+' | '-' | '.' | 'e' | 'E')) else {
     raise self.error("invalid decimal '\{text}'")
   }
@@ -113,11 +116,43 @@ fn Element::decimal(self : Element) -> Double raise ReadError {
 
 ///|
 fn Element::unit_name(self : Element, name : String) -> String raise ReadError {
-  self.required(name).required("Name").value()
+  let unit = self.required(name)
+  unit.check_fields(["Name", "Description"])
+  unit.required("Name").value()
+}
+
+///|
+fn Element::no_text(self : Element) -> Unit raise ReadError {
+  guard self.text.to_string().trim(chars=" \t\r\n").is_empty() else {
+    raise self.error("unexpected character data")
+  }
+}
+
+///|
+/// Foreign extension elements have already been skipped by the namespace
+/// reader. Check standard child names where a typo could change a response.
+fn Element::check_fields(
+  self : Element,
+  permitted : ReadOnlyArray[String],
+  filter_base~ : Bool = false,
+) -> Unit raise ReadError {
+  self.no_text()
+  for e in self.children {
+    if filter_base && e.name is ("InputUnits" | "OutputUnits" | "Description") {
+      continue
+    }
+    guard permitted.contains(e.name) else {
+      raise e.error("unexpected child of <\{self.name}>")
+    }
+  }
 }
 
 ///|
 fn sensitivity(e : Element) -> @model.Sensitivity raise ReadError {
+  e.check_fields([
+    "Value", "Frequency", "InputUnits", "OutputUnits", "FrequencyStart", "FrequencyEnd",
+    "FrequencyDBVariation",
+  ])
   {
     value: e.required("Value").decimal(),
     frequency: e.required("Frequency").decimal(),

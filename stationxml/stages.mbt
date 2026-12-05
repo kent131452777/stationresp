@@ -11,8 +11,8 @@ fn Element::integer(self : Element, text : String) -> Int32 raise ReadError {
 
 ///|
 /// Both zero-based and one-based coefficient numbering occur in published
-/// StationXML. Unnumbered terms retain document order. Mixing the two forms is
-/// unambiguous when every supplied index agrees with that order.
+/// StationXML. Explicit coefficient slots are filled first. The remaining
+/// terms retain their relative document order.
 fn Element::indexed(
   self : Element,
   tag : String,
@@ -21,51 +21,63 @@ fn Element::indexed(
 ) -> Array[Element] raise ReadError {
   let items = self.children.filter(e => e.name == tag)
   let numbered : Array[(Int32, Element)] = []
-  let mut first_base = None
-  let mut aligned = true
+  let unnumbered = []
+  let mut matches_zero = true
+  let mut matches_one = true
   for pos, item in items {
     if item.attr(attribute) is Some(raw) {
       let index = item.integer(raw)
       guard index >= 0 else { raise item.error("negative \{attribute} index") }
       numbered.push((index, item))
-      let base = index - pos
-      if first_base is Some(previous) {
-        aligned = aligned && previous == base
-      } else {
-        first_base = Some(base)
-      }
+      matches_zero = matches_zero && index == pos
+      matches_one = matches_one && index - pos == 1
+    } else {
+      unnumbered.push(item)
     }
   }
   guard !numbered.is_empty() else { return items }
-  if numbered.length() != items.length() {
-    guard aligned && (!coefficients || first_base is (Some(0) | Some(1))) else {
-      raise self.error("inconsistent partial numbering of <\{tag}>")
-    }
-    return items
-  }
   numbered.sort_by_key(t => t.0)
-  let base = numbered[0].0
-  if coefficients && base > 1 {
-    raise self.error("<\{tag}> indexes must begin at zero or one")
-  }
-  for pos, item in numbered {
-    if pos > 0 && numbered[pos - 1].0 == item.0 {
-      raise item.1.error("duplicate \{attribute} index \{item.0}")
-    }
-    if coefficients && item.0 - base != pos {
-      raise item.1.error("gap in coefficient indexes")
+  for i in 1..<numbered.length() {
+    if numbered[i].0 == numbered[i - 1].0 {
+      raise numbered[i].1.error("duplicate \{attribute} index \{numbered[i].0}")
     }
   }
-  numbered.map(t => t.1)
+  if !coefficients {
+    // Root order does not change the transfer function. Partially labelled
+    // roots have no unique sorted order, and poles can continue zero indexes.
+    return if unnumbered.is_empty() { numbered.map(t => t.1) } else { items }
+  }
+  let first = numbered[0].0
+  let last = numbered[numbered.length() - 1].0
+  let n = items.length()
+  let base = match (last < n, first > 0 && last <= n) {
+    (true, false) => 0
+    (false, true) => 1
+    (true, true) if matches_zero => 0
+    (true, true) if matches_one => 1
+    _ => raise self.error("ambiguous or incomplete <\{tag}> indexes")
+  }
+  let mut explicit = 0
+  Array::makei(n, pos => {
+    if explicit < numbered.length() && numbered[explicit].0 - base == pos {
+      let item = numbered[explicit].1
+      explicit += 1
+      item
+    } else {
+      unnumbered[pos - explicit]
+    }
+  })
 }
 
 ///|
 fn root_value(e : Element) -> @model.Cpx raise ReadError {
+  e.check_fields(["Real", "Imaginary"])
   { re: e.required("Real").decimal(), im: e.required("Imaginary").decimal(), }
 }
 
 ///|
 fn table_point(e : Element) -> @model.TablePoint raise ReadError {
+  e.check_fields(["Frequency", "Amplitude", "Phase"])
   {
     frequency: e.required("Frequency").decimal(),
     amplitude: e.required("Amplitude").decimal(),
@@ -77,6 +89,13 @@ fn table_point(e : Element) -> @model.TablePoint raise ReadError {
 fn filter_of(e : Element) -> @model.Filter raise ReadError {
   match e.name {
     "PolesZeros" => {
+      e.check_fields(
+        [
+          "PzTransferFunctionType", "NormalizationFactor", "NormalizationFrequency",
+          "Zero", "Pole",
+        ],
+        filter_base=true,
+      )
       let kind = e.required("PzTransferFunctionType").value()
       let domain : @model.Domain = match kind {
         "LAPLACE (RADIANS/SECOND)" => LaplaceRadians
@@ -87,13 +106,17 @@ fn filter_of(e : Element) -> @model.Filter raise ReadError {
       }
       PolesZeros(
         domain,
-        e.required("NormalizationFactor").decimal(),
+        e.required("NormalizationFactor").decimal(empty=1.0),
         e.required("NormalizationFrequency").decimal(),
         e.indexed("Zero", "number", coefficients=false).map(root_value),
         e.indexed("Pole", "number", coefficients=false).map(root_value),
       )
     }
     "Coefficients" => {
+      e.check_fields(
+        ["CfTransferFunctionType", "Numerator", "Denominator"],
+        filter_base=true,
+      )
       let kind = e.required("CfTransferFunctionType").value()
       let domain : @model.Domain = match kind {
         "ANALOG (RADIANS/SECOND)" => LaplaceRadians
@@ -112,6 +135,7 @@ fn filter_of(e : Element) -> @model.Filter raise ReadError {
       )
     }
     "FIR" => {
+      e.check_fields(["Symmetry", "NumeratorCoefficient"], filter_base=true)
       let code = e.required("Symmetry").value()
       let symmetry : @model.Symmetry = match code {
         "NONE" => Asymmetric
@@ -126,16 +150,19 @@ fn filter_of(e : Element) -> @model.Filter raise ReadError {
         .map(n => n.decimal()),
       )
     }
-    "ResponseList" =>
+    "ResponseList" => {
+      e.check_fields(["ResponseListElement"], filter_base=true)
       ResponseList(
         e.children.filter(p => p.name == "ResponseListElement").map(table_point),
       )
+    }
     name => Unsupported(name)
   }
 }
 
 ///|
 fn decimation(e : Element) -> @model.Decimation raise ReadError {
+  e.check_fields(["InputSampleRate", "Factor", "Offset", "Delay", "Correction"])
   let factor_node = e.required("Factor")
   let factor = factor_node.integer(factor_node.value())
   let offset_node = e.required("Offset")
@@ -149,13 +176,37 @@ fn decimation(e : Element) -> @model.Decimation raise ReadError {
     input_rate: e.required("InputSampleRate").decimal(),
     factor,
     offset,
-    delay: e.required("Delay").decimal(),
-    correction: e.required("Correction").decimal(),
+    delay: e.required("Delay").seconds(),
+    correction: e.required("Correction").seconds(),
   }
 }
 
 ///|
+/// Delay and Correction are seconds in the response model. StationXML's
+/// FloatType can also declare a unit on the numeric value.
+fn Element::seconds(self : Element) -> Double raise ReadError {
+  let value = self.decimal()
+  guard self.attr("unit") is Some(unit) else { return value }
+  let scale = match unit.trim().to_owned() {
+    "" | "s" => 1.0
+    "ms" => 1.0e-3
+    "us" | "µs" | "μs" => 1.0e-6
+    "ns" => 1.0e-9
+    name =>
+      match name.to_lower() {
+        "second" | "seconds" | "sec" => 1.0
+        "millisecond" | "milliseconds" | "msec" => 1.0e-3
+        "microsecond" | "microseconds" | "usec" => 1.0e-6
+        "nanosecond" | "nanoseconds" | "nsec" => 1.0e-9
+        _ => raise self.error("unsupported time unit '\{unit}'")
+      }
+  }
+  value * scale
+}
+
+///|
 fn read_stage(e : Element) -> @model.Stage raise ReadError {
+  e.no_text()
   let number = e.integer(e.required_attr("number"))
   guard number > 0 else { raise e.error("stage number must be positive") }
   let mut filter = @model.GainOnly
@@ -184,8 +235,10 @@ fn read_stage(e : Element) -> @model.Stage raise ReadError {
     }
   }
   let (gain, gain_frequency) = match e.one("StageGain") {
-    Some(g) =>
+    Some(g) => {
+      g.check_fields(["Value", "Frequency"])
       (g.required("Value").decimal(), g.required("Frequency").decimal())
+    }
     // A Polynomial stage has no StageGain in the StationXML schema.
     None if filter is Unsupported(_) => (1.0, 0.0)
     None => raise e.error("missing <StageGain> in stage \{number}")
@@ -203,6 +256,7 @@ fn read_stage(e : Element) -> @model.Stage raise ReadError {
 
 ///|
 fn read_staged_response(e : Element) -> Array[@model.Stage] raise ReadError {
+  e.check_fields(["InstrumentSensitivity", "InstrumentPolynomial", "Stage"])
   let stages = e.children.filter(s => s.name == "Stage").map(read_stage)
   stages.sort_by_key(s => s.number)
   for i in 1..<stages.length() {
