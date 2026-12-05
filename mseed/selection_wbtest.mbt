@@ -84,3 +84,104 @@ test "a declared rate with binary32 rounding can agree with StationXML" {
   }
   assert_true(calibrate([test_channel(rate=100.1)], data, band) is Ok(_))
 }
+
+///|
+test "analog waveform samples require the output unit supplied by their recorder" {
+  let digital = test_channel()
+  let sensitivity = digital.sensitivity.unwrap()
+  let analog = {
+    ..digital,
+    stages: [{ ..digital.stages[0], output_unit: "V", }],
+    sensitivity: Some({ ..sensitivity, output_unit: "V", }),
+  }
+  let raw = packet(0)
+  err_has(calibrate([analog], raw, archive_band), "unit")
+  let volts = successful(
+    calibrate([analog], raw, archive_band, recorded_unit="V"),
+  )
+  let expected = successful(calibrate([digital], raw, archive_band))
+  assert_true(volts.values == expected.values)
+}
+
+///|
+test "a dotted selector follows the active station when a recorder source ID is reassigned" {
+  let change = "2005-01-01T00:00:00Z"
+  let current = "urn:example:adc:202"
+  for moved in ["urn:example:adc:101", station_id] {
+    let previous = {
+      ..test_channel(id=moved),
+      epoch: { start: None, end: Some(change), },
+    }
+    let next = {
+      ..test_channel(id=moved),
+      station: "NEXT",
+      parents: [{ start: Some(change), end: None, }],
+    }
+    let replacement = {
+      ..test_channel(id=current),
+      epoch: { start: Some(change), end: None, },
+    }
+    let channels = [previous, next, replacement]
+    let outside = packet(0, year=2010, sid=moved)
+    let now = packet(0, year=2010, sid=current)
+    let selected = successful(
+      calibrate(
+        channels,
+        outside + now,
+        archive_band,
+        source_id="XX.LAB.00.BHZ",
+      ),
+    )
+    assert_eq(selected.source_id, current)
+    err_has(
+      calibrate(channels, outside, archive_band, source_id="XX.LAB.00.BHZ"),
+      "no matching",
+    )
+    let former = packet(0, year=2004, sid=moved)
+    let older = successful(
+      calibrate(channels, former, archive_band, source_id="XX.LAB.00.BHZ"),
+    )
+    assert_eq(older.source_id, moved)
+  }
+}
+
+///|
+test "a handover sample belongs to the newly opened station and a straddling record needs a window" {
+  let change = "2020-01-01T00:00:00.5Z"
+  let id = "urn:example:adc:101"
+  let previous = {
+    ..test_channel(id~),
+    epoch: { start: None, end: Some(change), },
+  }
+  let next = {
+    ..test_channel(id~),
+    station: "NEXT",
+    epoch: { start: Some(change), end: None, },
+  }
+  let raw = packet(0, sid=id)
+  let channels = [previous, next]
+  err_has(
+    calibrate(channels, raw, archive_band, source_id="XX.LAB.00.BHZ"),
+    "response change",
+  )
+  err_has(
+    calibrate(
+      channels,
+      raw,
+      archive_band,
+      source_id="XX.LAB.00.BHZ",
+      from=change,
+    ),
+    "no matching",
+  )
+  let selected = successful(
+    calibrate(
+      channels,
+      raw,
+      archive_band,
+      source_id="XX.NEXT.00.BHZ",
+      from=change,
+    ),
+  )
+  assert_eq(selected.times.length(), 2)
+}

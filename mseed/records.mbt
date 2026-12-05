@@ -17,7 +17,7 @@ fn[T] checked(result : Result[T, String]) -> T raise ArchiveError {
 fn read_record(
   data : Bytes,
   offset : Int32,
-) -> @record.Record raise ArchiveError {
+) -> (@record.Record, Bytes) raise ArchiveError {
   let available = data.length() - offset
   let mut size = available.min(64)
   while size > 0 {
@@ -36,9 +36,10 @@ fn read_record(
       } else {
         data[offset:offset + n].to_owned()
       }
-      return @record.parse(bytes) catch {
+      let record = @record.parse(bytes) catch {
         e => raise Invalid(Show::to_string(e))
       }
+      return (record, bytes)
     }
     // All legacy blockette offsets are 16-bit. A length cannot first become
     // discoverable beyond the largest offset plus the length blockette.
@@ -55,6 +56,7 @@ priv struct Segment {
   record : @record.Record
   byte_offset : Int32
   start : @epoch.UtcInstant
+  time_quantum_ns : Int32
   first : Int32
   end : Int32
   first_time : @epoch.UtcInstant
@@ -110,6 +112,7 @@ fn lower_bound(
 ///|
 fn selected_segment(
   record : @record.Record,
+  raw : Bytes,
   byte_offset : Int32,
   from : @epoch.UtcInstant?,
   until : @epoch.UtcInstant?,
@@ -125,16 +128,23 @@ fn selected_segment(
     return None
   }
   let h = record.header
-  let start = checked(
-    @epoch.UtcInstant::from_ordinal(
-      h.year,
-      h.day,
-      h.hour,
-      h.minute,
-      h.second,
-      h.nanosecond,
-    ),
-  )
+  let (start, time_quantum_ns) = if record.version == 2 {
+    legacy_clock(raw, record)
+  } else {
+    (
+      checked(
+        @epoch.UtcInstant::from_ordinal(
+          h.year,
+          h.day,
+          h.hour,
+          h.minute,
+          h.second,
+          h.nanosecond,
+        ),
+      ),
+      1,
+    )
+  }
   if until is Some(t) && start >= t {
     return None
   }
@@ -162,12 +172,51 @@ fn selected_segment(
       record,
       byte_offset,
       start,
+      time_quantum_ns,
       first,
       end,
       first_time: sample_instant(start, h.rate, first),
       last_time: sample_instant(start, h.rate, end - 1),
     })
   }
+}
+
+///|
+// A recorder URI or extended FDSN ID can be reassigned between NSLCs. Probe
+// the first actual sample that intersects each candidate's inherited epoch.
+// select() resolves a shared end/start instant in favor of its opening owner.
+fn active_alias(
+  channels : Array[@station.Channel],
+  candidates : Array[@station.Channel],
+  wanted : String,
+  segment : Segment,
+) -> Bool raise ArchiveError {
+  let id = segment.record.header.source_id
+  let conventional = @epoch.canonical_id(id) == wanted
+  for c in candidates {
+    if c.source_id != Some(id) && !(c.source_id is None && conventional) {
+      continue
+    }
+    let (lo, hi) = checked(@epoch.effective_interval(c))
+    if (lo is Some(t) && t > segment.last_time) ||
+      (hi is Some(t) && t < segment.first_time) {
+      continue
+    }
+    let probe = if lo is Some(t) && t > segment.first_time {
+      let i = lower_bound(segment.start, segment.record, t)
+      sample_instant(segment.start, segment.record.header.rate, i)
+    } else {
+      segment.first_time
+    }
+    if hi is Some(t) && probe > t {
+      continue
+    }
+    let owner = checked(@station.select(channels, id, probe.to_utc()))
+    if @station.channel_id(owner) == wanted {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -183,10 +232,18 @@ fn select_segments(
     raise Invalid("time window end precedes its start")
   }
   let aliases = @hashset.HashSet([])
+  let explicit_sources = @hashset.HashSet([])
+  let candidates : Array[@station.Channel] = []
   if source is Some(id) {
     for c in channels {
-      if @station.channel_id(c) == id && c.source_id is Some(explicit) {
-        aliases.insert(explicit)
+      if c.source_id is Some(explicit) {
+        explicit_sources.insert(explicit)
+      }
+      if @station.channel_id(c) == id {
+        candidates.push(c)
+        if c.source_id is Some(explicit) {
+          aliases.insert(explicit)
+        }
       }
     }
   }
@@ -194,25 +251,35 @@ fn select_segments(
   let sources = @hashset.HashSet([])
   let mut offset = 0
   while offset < data.length() {
-    let record = read_record(data, offset) catch {
+    let (record, raw) = read_record(data, offset) catch {
       Invalid(message) => raise Invalid("miniSEED byte \{offset}: \{message}")
     }
     let id = record.header.source_id
+    let conventional = source is Some(wanted) &&
+      @epoch.canonical_id(id) == wanted
     let matches = match source {
       None => true
-      Some(wanted) =>
-        id == wanted ||
-        @epoch.canonical_id(id) == wanted ||
-        aliases.contains(id)
+      Some(wanted) => id == wanted || conventional || aliases.contains(id)
     }
     if matches {
-      let selected = selected_segment(record, offset, from, until) catch {
+      let selected = selected_segment(record, raw, offset, from, until) catch {
         Invalid(message) =>
           raise Invalid("miniSEED byte \{offset} (\{id}): \{message}")
       }
       if selected is Some(s) {
-        sources.insert(id)
-        segments.push(s)
+        let eligible = match source {
+          Some(wanted) if wanted != id &&
+            (!conventional || explicit_sources.contains(id)) =>
+            active_alias(channels, candidates, wanted, s) catch {
+              Invalid(message) =>
+                raise Invalid("miniSEED byte \{offset} (\{id}): \{message}")
+            }
+          _ => true
+        }
+        if eligible {
+          sources.insert(id)
+          segments.push(s)
+        }
       }
     }
     offset += record.byte_length
