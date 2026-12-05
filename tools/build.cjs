@@ -27,11 +27,14 @@ const artifact = records.find(
 );
 if (!artifact) throw Error('MoonBit did not report its JavaScript artifact');
 const read = (p) => fs.readFileSync(path.resolve(root, p), 'utf8').replace(/\r\n/g, '\n');
+const version = /^version\s*=\s*"([^"]+)"/m.exec(read('moon.mod'));
+if (!version) throw Error('Missing module version in moon.mod');
 const notices = [
   'LICENSE',
   'third_party/moonbit-core/LICENSE',
   'third_party/moonbit-core/NOTICE',
   'third_party/xml/LICENSE',
+  'third_party/steimpack/LICENSE',
 ]
   .map((p) => p + '\n' + read(p))
   .join('\n');
@@ -46,6 +49,8 @@ const bundle =
   'const run=load(function(module,exports){\n' +
   read('cli/run.cjs') +
   '\n});\n' +
-  "if(require.main===module){process.stdout.on('error',e=>{if(e.code==='EPIPE')process.exit(0);throw e;});try{run(process.argv.slice(2),core);}catch(e){process.stderr.write('stationresp: '+e.message+'\\n');process.exitCode=1;}}\n";
+  "if(require.main===module){process.stdout.on('error',e=>{if(e.code==='EPIPE')process.exit(0);throw e;});try{run(process.argv.slice(2),core," +
+  JSON.stringify(version[1]) +
+  ");}catch(e){process.stderr.write('stationresp: '+e.message+'\\n');process.exitCode=1;}}\n";
 fs.mkdirSync(path.join(root, 'bin'), { recursive: true });
 fs.writeFileSync(path.join(root, 'bin', 'stationresp.cjs'), bundle, { mode: 0o755 });

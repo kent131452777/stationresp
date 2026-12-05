@@ -4,9 +4,11 @@ package "kent131452777/stationresp/bridge"
 // Values
 pub fn compare(String, String, String, FixedArray[Double], String, Double, Double, Double) -> String
 
-pub fn correct_spectrum(String, String, String, FixedArray[Double], FixedArray[Double], String) -> FixedArray[Double]
+pub fn correct_mseed(String, Bytes, FixedArray[Double], String, Double, String, String, String, String) -> JsTrace
 
-pub fn correct_wave(String, String, String, FixedArray[Double], FixedArray[Double], String, Double) -> FixedArray[Double]
+pub fn correct_spectrum(String, String, String, FixedArray[Double], FixedArray[Double], String, String) -> FixedArray[Double]
+
+pub fn correct_wave(String, String, String, FixedArray[Double], FixedArray[Double], String, Double, String) -> FixedArray[Double]
 
 pub fn describe(String, String, String) -> String
 
@@ -17,6 +19,8 @@ pub fn inventory(String) -> String
 // Errors
 
 // Types and methods
+#external
+pub type JsTrace
 
 // Type aliases
 

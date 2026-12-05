@@ -12,14 +12,19 @@ node bin/stationresp.cjs --version
 
 ## 从一段真实记录开始
 
-下面的例子使用美国新墨西哥州 Albuquerque 台站在 2010 年 2 月 27 日记录的五分钟垂直分量。仓库附有整数计数、台站配置和独立计算的地面速度。用 Python 3.9 或更高版本将计数导出成 CSV，再运行校准命令。
+下面的例子使用美国新墨西哥州 Albuquerque 台站在 2010 年 2 月 27 日记录的五分钟垂直分量。仓库附有台站配置、原始 miniSEED 档案和独立计算的地面速度。用一条命令即可将 15 条原始记录校准为一段速度波形。
 
 ```sh
-python tests/waveform_reference.py --write-counts counts.csv
-node bin/stationresp.cjs correct-wave tests/reference/anmo.xml --input counts.csv --band 0.02,0.04,4,8 --unit velocity -o velocity.csv
+node bin/stationresp.cjs correct-mseed tests/reference/anmo.xml --input tests/reference/anmo.mseed --band 0.02,0.04,4,8 --unit velocity -o velocity.csv
 ```
 
-`velocity.csv` 保留输入的通道标识和 6,000 个 UTC 时间戳，第三列 `velocity_m_s` 为地面速度，绝对峰值约为 **8.72 × 10⁻⁷ m/s**。要逐样本核对这次转换，可运行 `python tests/waveform_reference.py`。自有数据使用相同的三列表头 `source_id,time_utc,value`，也可直接接入 SteimPack 导出的样本。[样本来源、频带与独立计算步骤](tests/reference/README.md)
+`velocity.csv` 包含通道标识、6,000 个 UTC 样点时间和 `velocity_m_s` 地面速度，绝对峰值约为 **8.72 × 10⁻⁷ m/s**。要逐点比对归档校准结果，可运行 `python tests/mseed_reference.py`。已有 `source_id,time_utc,value` 计数 CSV 的用户可继续使用 `correct-wave`。[样本来源、频带与独立计算步骤](tests/reference/README.md)
+
+从同一档案选取事件窗口时，用 `--from` 指定起点，`--until` 指定排除的终点。下面的命令选出十秒内的 200 个样点，再对这段记录加窗和去响应。多通道档案可以用 `--id` 指定目标。
+
+```sh
+node bin/stationresp.cjs correct-mseed tests/reference/anmo.xml --input tests/reference/anmo.mseed --id IU.ANMO.00.BHZ --from 2010-02-27T06:32:00Z --until 2010-02-27T06:32:10Z --band 0.02,0.04,4,8 -o event.csv
+```
 
 ## 查台站、算响应、查差异
 
@@ -36,6 +41,8 @@ node bin/stationresp.cjs check tests/reference/cola.xml --id IU.COLA.00.BHZ --ti
 - `correct-spectrum` 接收列名为 `frequency_hz,real,imaginary` 的计数频谱，在每个频率上执行复数除法。可通过 `--unit displacement|velocity|acceleration|native` 指定输出单位。
 
 查看所有参数可运行 `node bin/stationresp.cjs --help`。CSV 默认发往标准输出，`-o 文件名` 可直接保存。命令参数和 CSV 格式详见[响应与数据约定](docs/response.md)。
+
+三个校准命令默认输入为数字计数。若文件里的数值已经是伏特，且 StationXML 声明末级输出为伏特，使用 `--input-unit V`。输出地面速度仍使用 `--unit velocity`。程序会核对响应链两端的单位，以及各级抽取后与通道声明的采样率。
 
 ## 在 MoonBit 中使用
 
@@ -61,6 +68,15 @@ let curve = @station.evaluate(channel, [0.01, 0.1, 1.0], motion=Velocity).unwrap
 
 `curve` 中每项都有 `frequency`、`re`、`im`，可调用 `amplitude()` 与 `phase_deg()`。库函数用 `Result` 返回输入和数值错误。完整的可运行示例使用一个能手算验证的单极点传感器。[MoonBit 示例](examples/response/main.mbt)
 
+要校准内存中的 miniSEED 字节，可在同一 `moon.pkg` 中另行导入 `"kent131452777/stationresp/mseed" @archive`。结果包含 `source_id`、纳秒精度的 UTC 字符串数组 `times` 和对应的物理量数组 `values`。
+
+```moonbit
+let velocity = @archive.calibrate(
+  inventory, bytes, { low_stop: 0.02, low_pass: 0.04, high_pass: 4.0, high_stop: 8.0 },
+  source_id="IU.ANMO.00.BHZ", motion=Velocity,
+).unwrap()
+```
+
 ```sh
 moon update
 moon run examples/response --target js
@@ -75,7 +91,8 @@ node tools/build.cjs
 node --test tests/cli.test.cjs
 python tests/reference_check.py
 python tests/waveform_reference.py
+python tests/mseed_reference.py
 python tests/install_consumer.py
 ```
 
-频率响应参考来自 EarthScope 的 evalresp 服务，时域速度由 NumPy 与 seismic-response 独立计算。核心代码遵循 MIT 许可证。XML 依赖与样本分别保留原许可和出处。[项目许可](LICENSE) · [XML 许可](third_party/xml/LICENSE) · [数据来源与使用条件](tests/reference/README.md)
+频率响应参考来自 EarthScope 的 evalresp 服务，时域速度由 NumPy 与 seismic-response 独立计算。miniSEED 读取使用 SteimPack，归档样本另由 libmseed 解码核对。[项目许可](LICENSE) · [SteimPack 许可](third_party/steimpack/LICENSE) · [XML 许可](third_party/xml/LICENSE) · [数据来源与使用条件](tests/reference/README.md)

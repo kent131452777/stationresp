@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "kent131452777/stationresp/mseed"
+
+import {
+  "kent131452777/stationresp/model",
+  "kent131452777/stationresp/trace",
+}
+
+// Values
+pub fn calibrate(Array[@model.Channel], Bytes, @trace.Band, source_id? : String, from? : String, until? : String, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[CalibratedTrace, String]
+
+// Errors
+
+// Types and methods
+pub(all) struct CalibratedTrace {
+  source_id : String
+  times : Array[String]
+  values : Array[Double]
+}
+
+// Type aliases
+
+// Traits

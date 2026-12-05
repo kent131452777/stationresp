@@ -8,11 +8,13 @@ import {
 }
 
 // Values
-pub fn calibrate_trace(Array[@model.Channel], String, Array[String], Array[Double], @trace.Band, motion? : @model.Motion, taper_fraction? : Double) -> Result[Array[Double], String]
+pub fn calibrate_trace(Array[@model.Channel], String, Array[String], Array[Double], @trace.Band, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[Array[Double], String]
 
 pub fn channel_id(@model.Channel) -> String
 
 pub fn check_grid(Array[String], Double) -> Result[Unit, String]
+
+pub fn check_recorded_unit(@model.Channel, String) -> Result[Unit, String]
 
 pub fn compare_fap(Array[@model.Value], Array[@model.TablePoint], relative_tolerance? : Double, absolute_tolerance? : Double, phase_tolerance_deg? : Double) -> Result[Array[@spectrum.Difference], String]
 

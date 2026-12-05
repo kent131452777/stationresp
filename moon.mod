@@ -1,9 +1,10 @@
 name = "kent131452777/stationresp"
 
-version = "0.1.0"
+version = "0.2.0"
 
 import {
   "Milky2018/xml@0.6.1",
+  "kent131452777/steimpack@0.4.0",
 }
 
 license = "MIT"

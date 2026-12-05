@@ -171,6 +171,7 @@ pub fn correct_spectrum(
   fs : FixedArray[Double],
   xs : FixedArray[Double],
   unit : String,
+  recorded_unit : String,
 ) -> FixedArray[Double] {
   guard xs.length() == 2 * fs.length() else {
     return require_ok(Err("frequency and spectrum sizes differ"))
@@ -178,9 +179,11 @@ pub fn correct_spectrum(
   let measured : Array[@model.Value] = Array::makei(fs.length(), fn(i) {
     { frequency: fs[i], re: xs[2 * i], im: xs[2 * i + 1], }
   })
+  let selected = channel(xml, id, at)
+  require_ok(@resp.check_recorded_unit(selected, recorded_unit))
   let response = require_ok(
     @resp.evaluate(
-      channel(xml, id, at),
+      selected,
       Array::makei(fs.length(), fn(i) { fs[i] }),
       motion=motion(unit),
     ),
@@ -198,18 +201,10 @@ pub fn correct_wave(
   band : FixedArray[Double],
   unit : String,
   taper : Double,
+  recorded_unit : String,
 ) -> FixedArray[Double] {
-  guard band.length() == 4 else {
-    return require_ok(Err("expected four frequency corners"))
-  }
   let times : Array[String] = @json.from_json(@json.parse(timestamps)) catch {
     _ => return require_ok(Err("invalid timestamp list"))
-  }
-  let corners : @resp.Band = {
-    low_stop: band[0],
-    low_pass: band[1],
-    high_pass: band[2],
-    high_stop: band[3],
   }
   FixedArray::from_array(
     require_ok(
@@ -218,9 +213,10 @@ pub fn correct_wave(
         id,
         times,
         Array::makei(counts.length(), fn(i) { counts[i] }),
-        corners,
+        band_corners(band),
         motion=motion(unit),
         taper_fraction=taper,
+        recorded_unit~,
       ),
     ),
   )

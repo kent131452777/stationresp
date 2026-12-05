@@ -1,0 +1,67 @@
+///|
+fn band_corners(values : FixedArray[Double]) -> @resp.Band {
+  guard values.length() == 4 else {
+    return require_ok(Err("expected four frequency corners"))
+  }
+  {
+    low_stop: values[0],
+    low_pass: values[1],
+    high_pass: values[2],
+    high_stop: values[3],
+  }
+}
+
+///|
+/// A JavaScript object with the source ID, UTC strings and a typed sample array.
+#external
+pub type JsTrace
+
+///|
+extern "js" fn js_trace(
+  source : String,
+  times : FixedArray[String],
+  values : FixedArray[Double],
+) -> JsTrace =
+  #| (source, times, values) => ({ source, times, values })
+
+///|
+fn optional_text(value : String) -> String? {
+  if value.is_empty() {
+    None
+  } else {
+    Some(value)
+  }
+}
+
+///|
+#export_name("correctMseed")
+pub fn correct_mseed(
+  xml : String,
+  data : Bytes,
+  band : FixedArray[Double],
+  unit : String,
+  taper : Double,
+  source : String,
+  start : String,
+  end : String,
+  recorded_unit : String,
+) -> JsTrace {
+  let trace = require_ok(
+    @archive.calibrate(
+      require_ok(@resp.parse(xml)),
+      data,
+      band_corners(band),
+      source_id?=optional_text(source),
+      from?=optional_text(start),
+      until?=optional_text(end),
+      motion=motion(unit),
+      taper_fraction=taper,
+      recorded_unit~,
+    ),
+  )
+  js_trace(
+    trace.source_id,
+    FixedArray::from_array(trace.times),
+    FixedArray::from_array(trace.values),
+  )
+}

@@ -23,6 +23,100 @@ const notch = `<FDSNStationXML xmlns="http://www.fdsn.org/xml/station/1" schemaV
 function run(args, input) {
   return spawnSync(process.execPath, [program, ...args], { encoding: 'utf8', input });
 }
+test('the distributed command advertises the release version and archive input', () => {
+  const manifest = readFileSync(path.join(home, 'moon.mod'), 'utf8');
+  const version = /^version\s*=\s*"([^"]+)"/m.exec(manifest)[1];
+  assert.equal(run(['--version']).stdout.trim(), version);
+  const help = run(['--help']);
+  assert.equal(help.status, 0);
+  assert.ok(help.stdout.includes('StationResp ' + version));
+  assert.match(help.stdout, /correct-mseed/);
+});
+
+test('a binary pipe supports a half-open UTC window and preserves recorded timestamps', () => {
+  const data = readFileSync(path.join(__dirname, 'reference', 'anmo.mseed'));
+  const result = run(
+    [
+      'correct-mseed',
+      xml,
+      '--input',
+      '-',
+      '--id',
+      id,
+      '--from',
+      '2010-02-27T07:32:00+01:00',
+      '--until',
+      '2010-02-27T06:32:01Z',
+      '--band',
+      '0,0.5,4,8',
+    ],
+    data,
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const [header, ...samples] = result.stdout.trimEnd().split(/\r?\n/);
+  assert.equal(header, 'source_id,time_utc,velocity_m_s');
+  assert.equal(samples.length, 20);
+  assert.match(samples[0], /^FDSN:IU_ANMO_00_B_H_Z,2010-02-27T06:32:00\.019538000Z,/);
+  assert.match(samples[19], /,2010-02-27T06:32:00\.969538000Z,/);
+  assert.ok(samples.every((row) => Number.isFinite(Number(row.split(',')[2]))));
+});
+
+test('a post-midnight window keeps every sample after a legacy clock correction into a leap second', () => {
+  const record = Buffer.alloc(256);
+  record.write('000001D ANMO 00BHZIU', 0, 'ascii');
+  record.writeUInt16BE(2009, 20);
+  record.writeUInt16BE(1, 22);
+  record.writeUInt16BE(20, 30);
+  record.writeUInt16BE(20, 32);
+  record.writeUInt16BE(1, 34);
+  record[39] = 2;
+  record.writeUInt16BE(64, 44);
+  record.writeUInt16BE(48, 46);
+  record.writeUInt16BE(1000, 48);
+  record.writeUInt16BE(56, 50);
+  record[52] = 1; // int16, little-endian payload
+  record[54] = 8;
+  record.writeUInt16BE(1001, 56);
+  record[60] = 100;
+  record.writeInt8(-10, 61);
+  for (let i = 0; i < 20; i++) record.writeInt16LE(i * i, 64 + i * 2);
+  const result = run(
+    [
+      'correct-mseed',
+      xml,
+      '--input',
+      '-',
+      '--from',
+      '2009-01-01T00:00:00Z',
+      '--band',
+      '0,0.5,4,8',
+    ],
+    record,
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const rows = result.stdout.trimEnd().split(/\r?\n/).slice(1);
+  assert.equal(rows.length, 19);
+  assert.match(rows[0], /,2009-01-01T00:00:00\.049990000Z,/);
+  assert.match(rows[18], /,2009-01-01T00:00:00\.949990000Z,/);
+});
+
+test('truncated archive input leaves a previous calibration intact', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'stationresp-archive-'));
+  try {
+    const out = path.join(dir, '校准结果.csv');
+    writeFileSync(out, 'previous result');
+    const result = run(
+      ['correct-mseed', xml, '--input', '-', '--band', '0.02,0.04,4,8', '-o', out],
+      Buffer.from([0x4d, 0x53, 3]),
+    );
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /incomplete|truncat|short/i);
+    assert.equal(result.stdout, '');
+    assert.equal(readFileSync(out, 'utf8'), 'previous result');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 test('describe exposes filter units and decimation even without total sensitivity', () => {
   const result = run(['describe', '-', '--id', 'XX.LAB.00.BHZ', '--time', date], notch);
   assert.equal(result.status, 0, result.stderr);
@@ -62,7 +156,10 @@ test('a true interior notch rejects spectrum and waveform inversion at the affec
 
 test('a response unit discontinuity cannot pass a reference-table comparison', () => {
   const original = readFileSync(xml, 'utf8');
-  const changed = original.replace(/(<Stage number="2">[\s\S]*?<InputUnits>\s*<Name>)V</, '$1Pa<');
+  const changed = original.replace(
+    /(<Stage number="2">[\s\S]*?<InputUnits>\s*<Name>)V</,
+    '$1Pa<',
+  );
   assert.notEqual(original, changed);
   const reference = path.join(__dirname, 'reference', 'anmo-velocity.fap');
   const result = run(['check', '-', '--input', reference, '--id', id, '--time', date], changed);
@@ -70,6 +167,101 @@ test('a response unit discontinuity cannot pass a reference-table comparison', (
   assert.match(result.stderr, /stage/i);
   assert.match(result.stderr, /Pa/);
   assert.equal(result.stdout, '');
+});
+
+test('a sensitivity stated per nanometre cannot describe a stage chain stated per metre', () => {
+  const original = readFileSync(xml, 'utf8');
+  const changed = original.replace(
+    /(<InstrumentSensitivity>[\s\S]*?<InputUnits>\s*<Name>)m\/s</i,
+    '$1NM/S<',
+  );
+  assert.notEqual(changed, original);
+  const result = run(
+    ['eval', '-', '--id', id, '--time', date, '--frequencies', '0.1'],
+    changed,
+  );
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /NM\/S/i);
+  assert.equal(result.stdout, '');
+});
+
+test('a changed final digitizer rate cannot silently change a calibrated trace', () => {
+  const original = readFileSync(xml, 'utf8');
+  const changed = original.replace(
+    /(<Stage number="3">[\s\S]*?<InputSampleRate>)20\.0</,
+    (_, before) => before + '40.0<',
+  );
+  assert.ok(changed.includes('<InputSampleRate>40.0</InputSampleRate>'));
+  const fromArchive = run(
+    [
+      'correct-mseed',
+      '-',
+      '--input',
+      path.join(__dirname, 'reference', 'anmo.mseed'),
+      '--from',
+      date,
+      '--until',
+      '2010-02-27T06:30:01Z',
+      '--band',
+      '0,0.5,4,8',
+    ],
+    changed,
+  );
+  assert.equal(fromArchive.status, 1);
+  assert.match(fromArchive.stderr, /rate/i);
+  assert.match(fromArchive.stderr, /stage 3/i);
+  assert.equal(fromArchive.stdout, '');
+});
+
+test('an analog response needs the matching recorded unit for inverse calibration', () => {
+  const original = readFileSync(xml, 'utf8');
+  const analog = original.replace(/<Name>counts<\/Name>/gi, '<Name>V</Name>');
+  assert.notEqual(analog, original);
+  const dir = mkdtempSync(path.join(tmpdir(), 'stationresp-units-'));
+  try {
+    const station = path.join(dir, 'volts.xml');
+    writeFileSync(station, analog);
+    const forward = run(['eval', station, '--id', id, '--time', date, '--frequencies', '0.1']);
+    assert.equal(forward.status, 0, forward.stderr);
+    const fromSpectrum = [
+      'correct-spectrum',
+      station,
+      '--input',
+      '-',
+      '--id',
+      id,
+      '--time',
+      date,
+    ];
+    const fromArchive = [
+      'correct-mseed',
+      station,
+      '--input',
+      path.join(__dirname, 'reference', 'anmo.mseed'),
+      '--until',
+      '2010-02-27T06:30:01Z',
+      '--band',
+      '0,0.5,4,8',
+    ];
+    const fromTable = ['correct-wave', station, '--input', '-', '--band', '0,0.5,4,8'];
+    const samples = Array.from({ length: 20 }, (_, i) =>
+      [id, new Date(Date.parse(date) + i * 50).toISOString(), 1 + i].join(','),
+    );
+    for (const [args, input] of [
+      [fromSpectrum, 'frequency_hz,real,imaginary\n0.1,1,0\n'],
+      [fromArchive, undefined],
+      [fromTable, ['source_id,time_utc,value', ...samples].join('\n')],
+    ]) {
+      const mismatched = run(args, input);
+      assert.equal(mismatched.status, 1, mismatched.stderr);
+      assert.equal(mismatched.stdout, '');
+      assert.match(mismatched.stderr, /count/i);
+      const matching = run([...args, '--input-unit', 'VOLTS'], input);
+      assert.equal(matching.status, 0, matching.stderr);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 test('check compares wrapped phase and distinguishes a numerical mismatch from a bad file', () => {
   const args = ['check', xml, '--id', id, '--time', date, '--unit', 'velocity', '--input', '-'];

@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
-const help = `StationResp 0.1.0 — seismic instrument response tools
+function usage(version) {
+  return `StationResp ${version} — seismic instrument response tools
 
 Usage: stationresp COMMAND STATION.xml [options]
   list              List channel epochs, sample rates and filter counts
@@ -13,24 +14,30 @@ Usage: stationresp COMMAND STATION.xml [options]
   check             Compare an external FAP table, returning exit code 2 for differences
   correct-spectrum  Convert complex counts to a ground-motion spectrum
   correct-wave      Remove instrument response from a timestamped count series
+  correct-mseed     Calibrate a channel directly from a miniSEED 2 or 3 archive
 
 Selection: --id NET.STA.LOC.CHA (or FDSN source ID), --time ISO-8601
 Frequency: --frequencies 0.01,0.1,1 or --logspace MIN,MAX,COUNT
 Motion:    --unit native|displacement|velocity|acceleration (default velocity)
-Input:     --input FILE.csv for spectrum or waveform; use - for stdin
+Recorded:  --input-unit UNIT for inverse calibration (default counts)
+Input:     --input FILE, or --input - for stdin (binary stdin for correct-mseed)
 Check:     --input reference.fap, optional --rtol 0.0001 --atol 0 --phase-tol 0.01
 Waveform:  --band F1,F2,F3,F4 in Hz, optional --taper 0.05 (fraction per end).
-           Source ID and time are read from the waveform. One continuous channel per file.
+           Calibrate one continuous channel per selection.
+Archive:   --id NET.STA.LOC.CHA or full source ID, --from ISO-8601 (inclusive),
+           --until ISO-8601 (exclusive). Both time limits are optional.
 Output:    -o, --output FILE (default stdout). STATION.xml may also be -.
 `;
+}
 
 const optionsByCommand = {
   list: [],
   describe: ['id', 'time'],
   eval: ['id', 'time', 'frequencies', 'logspace', 'unit'],
   check: ['id', 'time', 'input', 'unit', 'rtol', 'atol', 'phase-tol'],
-  'correct-spectrum': ['id', 'time', 'input', 'unit'],
-  'correct-wave': ['input', 'unit', 'band', 'taper'],
+  'correct-spectrum': ['id', 'time', 'input', 'unit', 'input-unit'],
+  'correct-wave': ['input', 'unit', 'input-unit', 'band', 'taper'],
+  'correct-mseed': ['input', 'unit', 'input-unit', 'band', 'taper', 'id', 'from', 'until'],
 };
 const decimal = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$/;
 function number(value, label) {
@@ -84,9 +91,10 @@ function frequencies(opts) {
   );
 }
 function readText(file) {
-  return new TextDecoder('utf-8', { fatal: true }).decode(
-    fs.readFileSync(file === '-' ? 0 : file),
-  );
+  return new TextDecoder('utf-8', { fatal: true }).decode(readBytes(file));
+}
+function readBytes(file) {
+  return fs.readFileSync(file === '-' ? 0 : file);
 }
 function csvField(value) {
   const s = value == null ? '' : String(value);
@@ -179,13 +187,67 @@ function publish(file, text, inputs) {
     }
   }
 }
-function main(argv, core) {
+function waveTable(source, times, values, unit) {
+  const column = {
+    velocity: 'velocity_m_s',
+    displacement: 'displacement_m',
+    acceleration: 'acceleration_m_s2',
+    native: 'native_value',
+  }[unit];
+  return csv([
+    ['source_id', 'time_utc', column],
+    ...times.map((time, i) => [source, time, values[i]]),
+  ]);
+}
+
+function calibratedWave(cmd, opts, core, xml, unit) {
+  const input = required(opts, 'input');
+  const band = Float64Array.from(numbers(required(opts, 'band'), 'band corner'));
+  const taper = opts.has('taper') ? number(opts.get('taper'), 'taper fraction') : 0.05;
+  const recordedUnit = opts.get('input-unit') ?? 'counts';
+  if (cmd === 'correct-mseed') {
+    for (const key of ['id', 'from', 'until']) {
+      if (opts.has(key) && !opts.get(key).trim()) throw Error('empty value for --' + key);
+    }
+    const trace = core.correctMseed(
+      xml,
+      readBytes(input),
+      band,
+      unit,
+      taper,
+      opts.get('id') ?? '',
+      opts.get('from') ?? '',
+      opts.get('until') ?? '',
+      recordedUnit,
+    );
+    return waveTable(trace.source, trace.times, trace.values, unit);
+  }
+  const rows = table(readText(input), ['source_id', 'time_utc', 'value']);
+  const source = rows[0][0];
+  if (rows.some((row) => row[0] !== source))
+    throw Error('waveform contains multiple source IDs; extract one channel first');
+  const times = rows.map((row) => row[1]);
+  const counts = Float64Array.from(rows, (row) => number(row[2], 'sample'));
+  const values = core.correctWave(
+    xml,
+    source,
+    JSON.stringify(times),
+    counts,
+    band,
+    unit,
+    taper,
+    recordedUnit,
+  );
+  return waveTable(source, times, values, unit);
+}
+
+function main(argv, core, version) {
   if (!argv.length || argv[0] === '--help' || argv[0] === '-h') {
-    process.stdout.write(help);
+    process.stdout.write(usage(version));
     return;
   }
   if (argv[0] === '--version') {
-    process.stdout.write('0.1.0\n');
+    process.stdout.write(version + '\n');
     return;
   }
   const [cmd, file, ...args] = argv;
@@ -265,34 +327,8 @@ function main(argv, core) {
     ];
     result = csv([columns, ...checked.map((row) => columns.map((k) => row[k]))]);
     if (checked.some((r) => !r.passed)) process.exitCode = 2;
-  } else if (cmd === 'correct-wave') {
-    const rows = table(readText(required(opts, 'input')), ['source_id', 'time_utc', 'value']);
-    const sid = rows[0][0];
-    if (rows.some((row) => row[0] !== sid))
-      throw Error('waveform contains multiple source IDs; extract one channel first');
-    const times = rows.map((row) => row[1]);
-    const counts = Float64Array.from(rows, (row) => number(row[2], 'sample'));
-    const band = numbers(required(opts, 'band'), 'band corner');
-    const taper = opts.has('taper') ? number(opts.get('taper'), 'taper fraction') : 0.05;
-    const values = core.correctWave(
-      xml,
-      sid,
-      JSON.stringify(times),
-      counts,
-      Float64Array.from(band),
-      unit,
-      taper,
-    );
-    const column = {
-      velocity: 'velocity_m_s',
-      displacement: 'displacement_m',
-      acceleration: 'acceleration_m_s2',
-      native: 'native_value',
-    }[unit];
-    result = csv([
-      ['source_id', 'time_utc', column],
-      ...times.map((t, i) => [sid, t, values[i]]),
-    ]);
+  } else if (cmd === 'correct-wave' || cmd === 'correct-mseed') {
+    result = calibratedWave(cmd, opts, core, xml, unit);
   } else {
     let fsamples, values;
     if (cmd === 'eval') {
@@ -311,7 +347,15 @@ function main(argv, core) {
           number(row[2], 'imaginary coefficient'),
         ]),
       );
-      values = core.correctSpectrum(xml, id, at, Float64Array.from(fsamples), data, unit);
+      values = core.correctSpectrum(
+        xml,
+        id,
+        at,
+        Float64Array.from(fsamples),
+        data,
+        unit,
+        opts.get('input-unit') ?? 'counts',
+      );
     }
     result = csv([
       ['frequency_hz', 'real', 'imaginary', 'amplitude', 'phase_deg'],

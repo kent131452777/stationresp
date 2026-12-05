@@ -21,7 +21,7 @@ pub using @stationxml {parse}
 pub using @epoch {channel_id, select, select_window, check_grid}
 
 ///|
-pub using @engine {evaluate}
+pub using @engine {evaluate, check_recorded_unit}
 
 ///|
 pub using @spectrum {correct_spectrum}
@@ -34,7 +34,8 @@ pub using @trace {type Band}
 
 ///|
 /// Return physical samples for a single uninterrupted channel and response
-/// epoch. Timestamps and original sample count are preserved by the caller.
+/// epoch. The recorded values must be in the stated output unit of the chain.
+/// Timestamps and original sample count are preserved by the caller.
 pub fn calibrate_trace(
   channels : Array[@model.Channel],
   id : String,
@@ -43,6 +44,7 @@ pub fn calibrate_trace(
   band : @trace.Band,
   motion~ : @model.Motion = @model.Velocity,
   taper_fraction~ : Double = 0.05,
+  recorded_unit~ : String = "counts",
 ) -> Result[Array[Double], String] {
   guard times.length() == counts.length() && times.length() >= 2 else {
     return Err(
@@ -56,6 +58,9 @@ pub fn calibrate_trace(
   }
   guard channel.sample_rate is Some(rate) else {
     return Err("missing channel sample rate for waveform calibration")
+  }
+  if @engine.check_recorded_unit(channel, recorded_unit) is Err(e) {
+    return Err(e)
   }
   if @epoch.check_grid(times, rate) is Err(e) {
     return Err(e)
