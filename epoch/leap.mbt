@@ -23,3 +23,17 @@ fn Stamp::continuous_seconds(self : Stamp) -> Int64 {
   }
   self.seconds + (lo + self.leap).to_int64()
 }
+
+///|
+fn known_leap_second(seconds : Int64) -> Bool {
+  if (seconds + 1L) % 86400L != 0L {
+    return false
+  }
+  let next_mjd = ((seconds + 1L) / 86400L).to_int() - 678575
+  for day in leap_midnights {
+    if day == next_mjd {
+      return true
+    }
+  }
+  false
+}

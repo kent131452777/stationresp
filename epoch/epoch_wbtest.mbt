@@ -6,6 +6,7 @@ fn station(
 ) -> @model.Channel {
   {
     network: "IU",
+    source_id: None,
     station: "ANMO",
     location: "",
     channel: "BHZ",

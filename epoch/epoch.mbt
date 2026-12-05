@@ -120,7 +120,7 @@ fn clock(s : String) -> Stamp raise ClockError {
   }
   let seconds = days.to_int64() * 86400L +
     (hour * 3600 + minute * 60 + second.min(59) - zone).to_int64()
-  guard second != 60 || (seconds + 1L) % 86400L == 0L else {
+  guard second != 60 || known_leap_second(seconds) else {
     raise BadTime("invalid UTC leap second: " + s)
   }
   { seconds, leap: if second == 60 { 1 } else { 0 }, fraction: frac, }
@@ -148,7 +148,10 @@ pub fn channel_id(c : @model.Channel) -> String {
 fn canonical_id(id : String) -> String {
   if id.has_prefix("FDSN:") {
     let p = id[5:].split("_").to_array()
-    if p.length() == 6 {
+    if p.length() == 6 &&
+      p[3].length() == 1 &&
+      p[4].length() == 1 &&
+      p[5].length() == 1 {
       return p[0].to_owned() +
         "." +
         p[1].to_owned() +
@@ -161,6 +164,17 @@ fn canonical_id(id : String) -> String {
     }
   }
   id
+}
+
+///|
+fn matches_id(c : @model.Channel, id : String) -> Bool {
+  if c.source_id == Some(id) {
+    return true
+  }
+  if id.has_prefix("FDSN:") && c.source_id is Some(_) {
+    return false
+  }
+  channel_id(c) == canonical_id(id)
 }
 
 ///|
@@ -197,9 +211,8 @@ fn interval(c : @model.Channel) -> (Stamp?, Stamp?) raise ClockError {
   (start, end)
 }
 
-///| Select the sole active response at a UTC instant. At a shared handover
-
 ///|
+/// Select the sole active response at a UTC instant. At a shared handover
 /// endpoint select the opening epoch; report other overlaps explicitly.
 pub fn select(
   channels : Array[@model.Channel],
@@ -208,10 +221,9 @@ pub fn select(
 ) -> Result[@model.Channel, String] {
   try {
     let t = clock(at)
-    let target = canonical_id(id)
     let matches : Array[(@model.Channel, Stamp?, Stamp?)] = []
     for c in channels {
-      if channel_id(c) != target {
+      if !matches_id(c, id) {
         continue
       }
       let (a, b) = interval(c)

@@ -83,6 +83,7 @@ pub(all) struct Epoch {
 ///|
 #derive(Debug, Eq)
 pub(all) struct Channel {
+  source_id : String?
   network : String
   station : String
   location : String
@@ -110,4 +111,16 @@ pub(all) struct Value {
   frequency : Double
   re : Double
   im : Double
+}
+
+///|
+/// Magnitude of the complex value in its physical units.
+pub fn Value::amplitude(self : Value) -> Double {
+  @math.hypot(self.re, self.im)
+}
+
+///|
+/// Principal phase angle in degrees. Phase has no physical meaning at zero magnitude.
+pub fn Value::phase_deg(self : Value) -> Double {
+  @math.atan2(self.im, self.re) * 180.0 / @math.PI
 }

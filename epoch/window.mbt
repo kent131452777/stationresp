@@ -1,6 +1,5 @@
-///| Select one unambiguous response for a complete record, including both
-
 ///|
+/// Select one unambiguous response for a complete record, including both
 /// endpoints. A short-lived epoch inside the record also prevents calibration.
 pub fn select_window(
   channels : Array[@model.Channel],
@@ -27,7 +26,7 @@ pub fn select_window(
     guard a <= b else { return Err("waveform end precedes its start") }
     if a < b {
       for c in channels {
-        if channel_id(c) != channel_id(chosen) || c == chosen {
+        if !matches_id(c, id) || c == chosen {
           continue
         }
         let (lo, hi) = interval(c)
@@ -48,11 +47,9 @@ pub fn select_window(
   }
 }
 
-///| Compare every observation to the sampling grid anchored at its first
-
-///| timestamp. A two-microsecond tolerance is capped at five percent of
-
 ///|
+/// Compare every observation to the sampling grid anchored at its first
+/// timestamp. A two-microsecond tolerance is capped at five percent of
 /// one sample interval to keep duplicates and missing samples detectable.
 pub fn check_grid(times : Array[String], rate : Double) -> Result[Unit, String] {
   guard !times.is_empty() && rate.is_finite() && rate > 0.0 else {
