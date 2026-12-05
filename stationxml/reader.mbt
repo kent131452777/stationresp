@@ -7,8 +7,8 @@ priv suberror ReadError {
 }
 
 ///|
-/// Only the active channel's response subtree is retained while reading an
-/// inventory. NamespaceReader validates the XML, including omitted subtrees.
+/// The reader retains requested fields only for the active channel.
+/// NamespaceReader validates the XML, including omitted subtrees.
 priv struct Element {
   name : String
   attributes : Array[@xml.NamespaceAttribute]
@@ -187,6 +187,7 @@ fn enter(
   e : @xml.NamespaceElement,
   line : Int32,
   parent : Frame?,
+  angles~ : Bool,
 ) -> Frame raise ReadError {
   let name = e.name.local_name
   let is_station = e.name.namespace_uri == Some(STATION_NAMESPACE)
@@ -205,7 +206,15 @@ fn enter(
       Station(network, Element::new(e, line).scope())
     (Some(Station(network, station)), "Channel") =>
       Channel(network, station, Element::new(e, line))
-    (Some(Channel(_, _, p)), "SampleRate" | "SampleRateRatio" | "Response")
+    (Some(Channel(_, _, _)), "Azimuth" | "Dip") if !angles => Ignored
+    (
+      Some(Channel(_, _, p)),
+      "SampleRate"
+      | "SampleRateRatio"
+      | "Response"
+      | "Azimuth"
+      | "Dip",
+    )
     | (Some(Field(p)), _) => {
       let child = Element::new(e, line)
       p.children.push(child)
@@ -219,16 +228,16 @@ fn enter(
 }
 
 ///|
-fn finish(
-  frame : Frame,
-  inventory : Array[@model.Channel],
-) -> Unit raise ReadError {
-  guard frame is Channel(network, station, node) else { return }
+fn read_channel(
+  network : Scope,
+  station : Scope,
+  node : Element,
+) -> @model.Channel raise ReadError {
   let response = node.one("Response")
   let reported = response
     .bind(e => e.one("InstrumentSensitivity"))
     .map(sensitivity)
-  inventory.push({
+  {
     source_id: node.attr("sourceID"),
     network: network.code,
     station: station.code,
@@ -239,37 +248,51 @@ fn finish(
     sample_rate: channel_rate(node),
     sensitivity: reported,
     stages: response.map(read_staged_response).unwrap_or([]),
-  })
+  }
 }
 
 ///|
-fn read_inventory(text : String) -> Array[@model.Channel] raise ReadError {
+fn[T] read_inventory(
+  text : String,
+  build : (Scope, Scope, Element) -> T raise ReadError,
+  angles~ : Bool = false,
+) -> Result[Array[T], String] {
   let reader = @xml.NamespaceReader::from_string(text)
   let stack : Array[Frame] = []
   let channels = []
-  while true {
-    let event = reader.read_event() catch { e => raise Invalid(e.to_string()) }
-    match event.kind {
-      Start(e) => stack.push(enter(e, event.span.start.line, stack.last()))
-      Empty(e) =>
-        finish(enter(e, event.span.start.line, stack.last()), channels)
-      End(_) => if stack.pop() is Some(frame) { finish(frame, channels) }
-      Text(s) | CData(s) =>
-        if stack.last() is Some(Field(node)) {
-          node.text.write_string(s)
-        }
-      Eof => break
-      _ => ()
+  fn finish(frame : Frame) -> Unit raise ReadError {
+    if frame is Channel(network, station, node) {
+      channels.push(build(network, station, node))
     }
   }
-  channels
+  try {
+    while true {
+      let event = reader.read_event() catch {
+        e => raise Invalid(e.to_string())
+      }
+      match event.kind {
+        Start(e) =>
+          stack.push(enter(e, event.span.start.line, stack.last(), angles~))
+        Empty(e) =>
+          finish(enter(e, event.span.start.line, stack.last(), angles~))
+        End(_) => if stack.pop() is Some(frame) { finish(frame) }
+        Text(s) | CData(s) =>
+          if stack.last() is Some(Field(node)) {
+            node.text.write_string(s)
+          }
+        Eof => break
+        _ => ()
+      }
+    }
+    Ok(channels)
+  } catch {
+    Invalid(message) => Err(message)
+  }
 }
 
 ///|
 /// Read the channel epochs and instrument responses in an FDSN StationXML
 /// 1.x document. Empty location codes and both parent epochs are retained.
 pub fn parse(text : String) -> Result[Array[@model.Channel], String] {
-  Ok(read_inventory(text)) catch {
-    Invalid(message) => Err(message)
-  }
+  read_inventory(text, read_channel)
 }

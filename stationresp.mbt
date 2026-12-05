@@ -1,6 +1,7 @@
 ///|
 pub using @model {
   type Channel,
+  type OrientedChannel,
   type Stage,
   type Filter,
   type Domain,
@@ -15,7 +16,7 @@ pub using @model {
 }
 
 ///|
-pub using @stationxml {parse}
+pub using @stationxml {parse, parse_oriented}
 
 ///|
 pub using @epoch {channel_id, select, select_window, check_grid}
