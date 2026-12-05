@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "kent131452777/stationresp/epoch"
+
+import {
+  "kent131452777/stationresp/model",
+}
+
+// Values
+pub fn channel_id(@model.Channel) -> String
+
+pub fn check_grid(Array[String], Double) -> Result[Unit, String]
+
+pub fn compare_time(String, String) -> Result[Int32, String]
+
+pub fn select(Array[@model.Channel], String, String) -> Result[@model.Channel, String]
+
+pub fn select_window(Array[@model.Channel], String, String, String) -> Result[@model.Channel, String]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

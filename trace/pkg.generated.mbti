@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "kent131452777/stationresp/trace"
+
+import {
+  "kent131452777/stationresp/model",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn calibrate(Array[Double], Double, Band, (Array[Double]) -> Result[Array[@model.Value], String], taper_fraction? : Double) -> Result[Array[Double], String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Band {
+  low_stop : Double
+  low_pass : Double
+  high_pass : Double
+  high_stop : Double
+}
+
+// Type aliases
+
+// Traits

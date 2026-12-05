@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "kent131452777/stationresp/spectrum"
+
+import {
+  "kent131452777/stationresp/model",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn compare_fap(Array[@model.Value], Array[@model.TablePoint], relative_tolerance? : Double, absolute_tolerance? : Double, phase_tolerance_deg? : Double) -> Result[Array[Difference], String]
+
+pub fn correct_spectrum(Array[@model.Value], Array[@model.Value]) -> Result[Array[@model.Value], String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Difference {
+  frequency : Double
+  expected_amplitude : Double
+  actual_amplitude : Double
+  amplitude_error : Double
+  phase_error_deg : Double?
+  within_tolerance : Bool
+}
+
+// Type aliases
+
+// Traits

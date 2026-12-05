@@ -1,0 +1,62 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "kent131452777/stationresp"
+
+import {
+  "kent131452777/stationresp/model",
+  "kent131452777/stationresp/spectrum",
+  "kent131452777/stationresp/trace",
+}
+
+// Values
+pub fn calibrate_trace(Array[@model.Channel], String, Array[String], Array[Double], @trace.Band, motion? : @model.Motion, taper_fraction? : Double) -> Result[Array[Double], String]
+
+pub fn channel_id(@model.Channel) -> String
+
+pub fn check_grid(Array[String], Double) -> Result[Unit, String]
+
+pub fn compare_fap(Array[@model.Value], Array[@model.TablePoint], relative_tolerance? : Double, absolute_tolerance? : Double, phase_tolerance_deg? : Double) -> Result[Array[@spectrum.Difference], String]
+
+pub fn correct_spectrum(Array[@model.Value], Array[@model.Value]) -> Result[Array[@model.Value], String]
+
+pub fn evaluate(@model.Channel, Array[Double], motion? : @model.Motion) -> Result[Array[@model.Value], String]
+
+pub fn parse(String) -> Result[Array[@model.Channel], String]
+
+pub fn select(Array[@model.Channel], String, String) -> Result[@model.Channel, String]
+
+pub fn select_window(Array[@model.Channel], String, String, String) -> Result[@model.Channel, String]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @trace {type Band}
+
+pub using @model {type Channel}
+
+pub using @model {type Cpx}
+
+pub using @model {type Decimation}
+
+pub using @spectrum {type Difference}
+
+pub using @model {type Domain}
+
+pub using @model {type Epoch}
+
+pub using @model {type Filter}
+
+pub using @model {type Motion}
+
+pub using @model {type Sensitivity}
+
+pub using @model {type Stage}
+
+pub using @model {type Symmetry}
+
+pub using @model {type TablePoint}
+
+pub using @model {type Value}
+
+// Traits

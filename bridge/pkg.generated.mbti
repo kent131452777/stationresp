@@ -2,6 +2,8 @@
 package "kent131452777/stationresp/bridge"
 
 // Values
+pub fn compare(String, String, String, FixedArray[Double], String, Double, Double, Double) -> String
+
 pub fn correct_spectrum(String, String, String, FixedArray[Double], FixedArray[Double], String) -> FixedArray[Double]
 
 pub fn correct_wave(String, String, String, FixedArray[Double], FixedArray[Double], String, Double) -> FixedArray[Double]

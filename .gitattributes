@@ -1,2 +1,5 @@
 * text=auto eol=lf
 *.mseed binary
+*.gz binary
+bin/stationresp.cjs linguist-generated=true
+*.generated.mbti linguist-generated=true
