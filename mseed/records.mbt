@@ -190,6 +190,7 @@ fn active_alias(
   candidates : Array[@station.Channel],
   wanted : String,
   segment : Segment,
+  resolve_owner : Bool,
 ) -> Bool raise ArchiveError {
   let id = segment.record.header.source_id
   let conventional = @epoch.canonical_id(id) == wanted
@@ -211,6 +212,12 @@ fn active_alias(
     if hi is Some(t) && probe > t {
       continue
     }
+    // A three-component scan first needs the possible coverage of each
+    // alias. Ownership is resolved on the smaller shared interval so an
+    // unrelated, overlapping historic epoch cannot invalidate that trace.
+    if !resolve_owner {
+      return true
+    }
     let owner = checked(@station.select(channels, id, probe.to_utc()))
     if @station.channel_id(owner) == wanted {
       return true
@@ -220,75 +227,121 @@ fn active_alias(
 }
 
 ///|
+priv struct ArchiveSelection {
+  wanted : String?
+  candidates : Array[@station.Channel]
+  aliases : @hashset.HashSet[String]
+  explicit_sources : @hashset.HashSet[String]
+  segments : Array[Segment]
+}
+
+///|
+fn ArchiveSelection::new(
+  channels : Array[@station.Channel],
+  wanted : String?,
+  explicit_sources : @hashset.HashSet[String],
+) -> ArchiveSelection {
+  let candidates = channels.filter(c => Some(@station.channel_id(c)) == wanted)
+  let aliases = @hashset.HashSet([])
+  for c in candidates {
+    if c.source_id is Some(id) {
+      aliases.insert(id)
+    }
+  }
+  { wanted, candidates, aliases, explicit_sources, segments: [], }
+}
+
+///|
+fn ArchiveSelection::owns(
+  self : ArchiveSelection,
+  channels : Array[@station.Channel],
+  s : Segment,
+  resolve_owner : Bool,
+) -> Bool raise ArchiveError {
+  let id = s.record.header.source_id
+  match self.wanted {
+    Some(name) if name != id &&
+      (name != @epoch.canonical_id(id) || self.explicit_sources.contains(id)) =>
+      active_alias(channels, self.candidates, name, s, resolve_owner) catch {
+        Invalid(message) =>
+          raise Invalid("miniSEED byte \{s.byte_offset} (\{id}): \{message}")
+      }
+    _ => true
+  }
+}
+
+///|
+// Scan and validate each archive record once, even when several selectors
+// match it. Decoding numeric payloads waits until the FFT window is known.
 fn select_segments(
   data : Bytes,
   channels : Array[@station.Channel],
-  source : String?,
+  wanted : Array[String?],
   from : @epoch.UtcInstant?,
   until : @epoch.UtcInstant?,
-) -> Array[Segment] raise ArchiveError {
+  resolve_owner~ : Bool = true,
+) -> Array[ArchiveSelection] raise ArchiveError {
   guard !data.is_empty() else { raise Invalid("empty miniSEED archive") }
   if from is Some(lo) && until is Some(hi) && lo > hi {
     raise Invalid("time window end precedes its start")
   }
-  let aliases = @hashset.HashSet([])
   let explicit_sources = @hashset.HashSet([])
-  let candidates : Array[@station.Channel] = []
-  if source is Some(id) {
-    for c in channels {
-      if c.source_id is Some(explicit) {
-        explicit_sources.insert(explicit)
-      }
-      if @station.channel_id(c) == id {
-        candidates.push(c)
-        if c.source_id is Some(explicit) {
-          aliases.insert(explicit)
-        }
-      }
+  for c in channels {
+    if c.source_id is Some(id) {
+      explicit_sources.insert(id)
     }
   }
-  let segments : Array[Segment] = []
-  let sources = @hashset.HashSet([])
+  let selections = wanted.map(id => {
+    ArchiveSelection::new(channels, id, explicit_sources)
+  })
   let mut offset = 0
   while offset < data.length() {
     let (record, raw) = read_record(data, offset) catch {
       Invalid(message) => raise Invalid("miniSEED byte \{offset}: \{message}")
     }
     let id = record.header.source_id
-    let conventional = source is Some(wanted) &&
-      @epoch.canonical_id(id) == wanted
-    let matches = match source {
-      None => true
-      Some(wanted) => id == wanted || conventional || aliases.contains(id)
-    }
-    if matches {
+    let conventional = @epoch.canonical_id(id)
+    let matches = selections.filter(selection => {
+      match selection.wanted {
+        None => true
+        Some(s) =>
+          s == id || s == conventional || selection.aliases.contains(id)
+      }
+    })
+    if !matches.is_empty() {
       let selected = selected_segment(record, raw, offset, from, until) catch {
         Invalid(message) =>
           raise Invalid("miniSEED byte \{offset} (\{id}): \{message}")
       }
       if selected is Some(s) {
-        let eligible = match source {
-          Some(wanted) if wanted != id &&
-            (!conventional || explicit_sources.contains(id)) =>
-            active_alias(channels, candidates, wanted, s) catch {
-              Invalid(message) =>
-                raise Invalid("miniSEED byte \{offset} (\{id}): \{message}")
-            }
-          _ => true
-        }
-        if eligible {
-          sources.insert(id)
-          segments.push(s)
+        for selection in matches {
+          if selection.owns(channels, s, resolve_owner) {
+            selection.segments.push(s)
+          }
         }
       }
     }
     offset += record.byte_length
   }
-  guard !segments.is_empty() else {
-    let who = source.map(id => " for " + id).unwrap_or("")
-    raise Invalid(
-      "no matching numeric waveform samples" + who + " in the selected window",
-    )
+  for selection in selections {
+    guard !selection.segments.is_empty() else {
+      let who = selection.wanted.map(id => " for " + id).unwrap_or("")
+      raise Invalid(
+        "no matching numeric waveform samples" + who + " in the selected window",
+      )
+    }
+    selection.segments.sort_by_key(s => s.first_time)
+  }
+  selections
+}
+
+///|
+// Aliases can refer to several stored source IDs. Check them on the actual
+// calibration window, after any common-coverage trimming.
+fn single_source(segments : Array[Segment]) -> String raise ArchiveError {
+  let sources = @hashset.HashSet([])
+  for s in segments {
+    sources.insert(s.record.header.source_id)
   }
   if sources.length() > 1 {
     let ids = sources.to_array()
@@ -298,6 +351,5 @@ fn select_segments(
       ids.join(", "),
     )
   }
-  segments.sort_by_key(s => s.first_time)
-  segments
+  segments[0].record.header.source_id
 }
