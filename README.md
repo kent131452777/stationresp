@@ -4,13 +4,27 @@ StationResp 把地震仪记录的数字计数换算成地面运动。给它一�
 
 项目提供 MoonBit 库和单文件命令行。命令行已包含同一份 MoonBit 计算核心，使用 Node.js 22 或更高版本即可离线运行。
 
+只运行命令行时可直接下载 `stationresp.cjs`。要查看三分量示例输出，可下载同页的 `maule-anmo-zne.csv`。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.3.0)
+
 ```sh
 git clone https://github.com/kent131452777/stationresp.git
 cd stationresp
 node bin/stationresp.cjs --version
 ```
 
-## 从一段真实记录开始
+## 还原智利 Maule 地震在美国台站记录的运动方向
+
+2010 年 2 月 27 日 Maule 8.8 级地震发生时，美国 Albuquerque 台站的两支水平传感器 BH1、BH2 分别朝真北顺时针 328° 和 58°，三支仪器的增益各不相同。将台站的原始 miniSEED 文件和当时的 StationXML 一起输入，`correct-zne` 会在三轴共同覆盖的样点上逐轴去响应，再还原向上、正北、正东的地面速度。[USGS 事件记录](https://earthquake.usgs.gov/earthquakes/eventpage/official20100227063411530_30/technical) · [台站文件与独立参考](tests/reference/zne/)
+
+```sh
+node bin/stationresp.cjs correct-zne tests/reference/zne/anmo.xml --input tests/reference/zne/anmo.mseed --channels IU.ANMO.00.BH1,IU.ANMO.00.BH2,IU.ANMO.00.BHZ --from 2010-02-27T06:52:00Z --until 2010-02-27T06:55:00Z --band 0.02,0.04,4,8 -o maule-zne.csv
+```
+
+输出 3,600 行，每行包含观测时刻及 `up_m_s,north_m_s,east_m_s`。在这三分钟内，水平速度于 06:54:05.569539 UTC 达到峰值 **26.13 µm/s**，方向为真北顺时针 **330.55°**。直接把 BH1、BH2 的速度当作北和东，会将这个方向读成 2.55°。运行 `python tests/zne_reference.py` 可逐点核对 UTC 和三个物理分量。
+
+![Maule 地震在 ANMO 台站的向上、北、东速度波形。虚线标出水平速度峰值，右图红色箭头指向西北。](docs/maule-anmo-zne.png)
+
+## 校准一条垂直记录
 
 下面的例子使用美国新墨西哥州 Albuquerque 台站在 2010 年 2 月 27 日记录的五分钟垂直分量。仓库附有台站配置、原始 miniSEED 档案和独立计算的地面速度。用一条命令即可将 15 条原始记录校准为一段速度波形。
 
@@ -77,6 +91,17 @@ let velocity = @archive.calibrate(
 ).unwrap()
 ```
 
+处理三分量时用 `parse_oriented` 读取安装方位和倾角，再把三个通道交给 `calibrate_zne`。输入顺序可任意排列，结果的 `times`、`up`、`north`、`east` 四个数组逐项对应。
+
+```moonbit
+let oriented = @station.parse_oriented(xml).unwrap()
+let motion = @archive.calibrate_zne(
+  oriented, bytes, ["IU.ANMO.00.BHZ", "IU.ANMO.00.BH1", "IU.ANMO.00.BH2"],
+  { low_stop: 0.02, low_pass: 0.04, high_pass: 4.0, high_stop: 8.0 },
+  from="2010-02-27T06:52:00Z", until="2010-02-27T06:55:00Z",
+).unwrap()
+```
+
 ```sh
 moon update
 moon run examples/response --target js
@@ -92,6 +117,7 @@ node --test tests/cli.test.cjs
 python tests/reference_check.py
 python tests/waveform_reference.py
 python tests/mseed_reference.py
+python tests/zne_reference.py
 python tests/install_consumer.py
 ```
 
