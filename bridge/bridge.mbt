@@ -26,18 +26,31 @@ fn motion(s : String) -> @model.Motion {
 
 ///|
 #derive(@json.ToJson)
+priv struct WireDecimation {
+  input_rate_hz : Double
+  factor : Int32
+  offset : Int32
+  delay_s : Double
+  correction_s : Double
+}
+
+///|
+#derive(@json.ToJson)
 priv struct WireStage {
   number : Int32
   filter : String
   gain : Double
+  gain_frequency_hz : Double
   input_unit : String
   output_unit : String
+  decimation : WireDecimation?
 }
 
 ///|
 #derive(@json.ToJson)
 priv struct WireChannel {
   id : String
+  source_id : String?
   start : String?
   end : String?
   sample_rate_hz : Double?
@@ -61,17 +74,42 @@ fn summary(c : @model.Channel) -> WireChannel {
       number: s.number,
       filter,
       gain: s.gain,
+      gain_frequency_hz: s.gain_frequency,
       input_unit: s.input_unit,
       output_unit: s.output_unit,
+      decimation: s.decimation.map(d => {
+        input_rate_hz: d.input_rate,
+        factor: d.factor,
+        offset: d.offset,
+        delay_s: d.delay,
+        correction_s: d.correction,
+      }),
     }
   })
+  let (input_unit, output_unit) = match c.sensitivity {
+    Some(s) => (Some(s.input_unit), Some(s.output_unit))
+    None => {
+      let mut first = None
+      let mut last = None
+      for stage in c.stages {
+        if first is None && !stage.input_unit.is_empty() {
+          first = Some(stage.input_unit)
+        }
+        if !stage.output_unit.is_empty() {
+          last = Some(stage.output_unit)
+        }
+      }
+      (first, last)
+    }
+  }
   {
     id: @resp.channel_id(c),
+    source_id: c.source_id,
     start: c.epoch.start,
     end: c.epoch.end,
     sample_rate_hz: c.sample_rate,
-    input_unit: c.sensitivity.map(fn(v) { v.input_unit }),
-    output_unit: c.sensitivity.map(fn(v) { v.output_unit }),
+    input_unit,
+    output_unit,
     stages,
   }
 }

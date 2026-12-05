@@ -81,11 +81,9 @@ fn fft(re : Array[Double], im : Array[Double], inverse : Bool) -> Unit {
   }
 }
 
-///| Remove instrument response from a contiguous, uniformly sampled real
-
-///| record. Demean, cosine taper at both ends, pad to at least twice its
-
 ///|
+/// Remove instrument response from a contiguous, uniformly sampled real
+/// record. Demean, cosine taper at both ends, pad to at least twice its
 /// length, invert within `band`, and return the original sample count.
 pub fn calibrate(
   counts : Array[Double],

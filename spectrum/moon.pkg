@@ -1,3 +1,4 @@
 import {
   "kent131452777/stationresp/model",
+  "moonbitlang/core/math",
 }

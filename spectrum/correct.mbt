@@ -1,6 +1,5 @@
-///| Divide observed complex Fourier coefficients by the forward response at
-
 ///|
+/// Divide observed complex Fourier coefficients by the forward response at
 /// the same frequencies. An unobservable frequency has no physical inverse.
 pub fn correct_spectrum(
   observed : Array[@model.Value],
