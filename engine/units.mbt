@@ -71,34 +71,111 @@ fn units_agree(output : String, input : String) -> Bool {
 }
 
 ///|
-/// A StationXML gain-only stage has no unit elements and preserves the
-/// physical quantity at that point in the cascade.
-fn check_stage_units(
+priv struct UnitDeclaration {
+  name : String
+  location : String
+}
+
+///|
+fn require_unit_agreement(
+  left : UnitDeclaration,
+  right : UnitDeclaration,
+) -> Unit raise ResponseError {
+  if !left.name.trim().is_empty() &&
+    !right.name.trim().is_empty() &&
+    !units_agree(left.name, right.name) {
+    raise Invalid(
+      "unit mismatch between \{left.location} '\{left.name}' and \{right.location} '\{right.name}'",
+    )
+  }
+}
+
+///|
+/// Preserve the stage's label for diagnostics, and use the summary when the
+/// stages supply no endpoint (as in a cascade consisting only of gains).
+fn reconcile_endpoint(
+  stage : UnitDeclaration?,
+  overall : UnitDeclaration,
+) -> UnitDeclaration raise ResponseError {
+  if stage is Some(value) && !value.name.trim().is_empty() {
+    require_unit_agreement(value, overall)
+    value
+  } else {
+    overall
+  }
+}
+
+///|
+fn response_units(
   stages : Array[@model.Stage],
-) -> String raise ResponseError {
-  let mut previous : (Int32, String)? = None
-  let mut source : String? = None
+  sensitivity : @model.Sensitivity?,
+) -> (UnitDeclaration?, UnitDeclaration?) raise ResponseError {
+  let mut first : UnitDeclaration? = None
+  let mut last : UnitDeclaration? = None
   for stage in stages {
+    // StationXML gain-only stages carry no unit metadata and preserve the
+    // physical quantity already present at that point in the cascade.
     if stage.filter is GainOnly &&
       stage.input_unit.trim().is_empty() &&
       stage.output_unit.trim().is_empty() {
       continue
     }
-    if source is None {
-      source = Some(stage.input_unit)
+    let input = UnitDeclaration::{
+      name: stage.input_unit,
+      location: "stage \{stage.number} input",
     }
-    if previous is Some((number, output)) &&
-      !stage.input_unit.trim().is_empty() &&
-      !units_agree(output, stage.input_unit) {
-      raise Invalid(
-        "unit mismatch between stage \{number} output '\{output}' and stage \{stage.number} input '\{stage.input_unit}'",
+    if first is None {
+      first = Some(input)
+    }
+    if last is Some(previous) {
+      require_unit_agreement(previous, input)
+    }
+    last = Some({
+      name: stage.output_unit,
+      location: "stage \{stage.number} output",
+    })
+  }
+  if sensitivity is Some(s) {
+    first = Some(
+      reconcile_endpoint(first, {
+        name: s.input_unit,
+        location: "InstrumentSensitivity input",
+      }),
+    )
+    last = Some(
+      reconcile_endpoint(last, {
+        name: s.output_unit,
+        location: "InstrumentSensitivity output",
+      }),
+    )
+  }
+  (first, last)
+}
+
+///|
+/// Check that the recorded sample unit agrees with the physical output of
+/// the ordered response stages and its overall sensitivity, if present.
+pub fn check_recorded_unit(
+  channel : @model.Channel,
+  unit : String,
+) -> Result[Unit, String] {
+  try {
+    guard !unit.trim().is_empty() else {
+      return Err("missing recorded sample unit")
+    }
+    let ordered = ordered_stages(channel)
+    let (_, output) = response_units(ordered, channel.sensitivity)
+    guard output is Some(label) && !label.name.trim().is_empty() else {
+      return Err(
+        "missing response output unit for recorded samples in '\{unit}'",
       )
     }
-    previous = if stage.output_unit.trim().is_empty() {
-      None
-    } else {
-      Some((stage.number, stage.output_unit))
-    }
+    require_unit_agreement(label, {
+      name: unit,
+      location: "recorded sample unit",
+    })
+    Ok(())
+  } catch {
+    Invalid(message) => Err(message)
   }
-  source.unwrap_or("")
 }

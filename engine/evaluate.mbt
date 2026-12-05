@@ -219,31 +219,39 @@ pub fn evaluate(
 }
 
 ///|
-fn evaluate_channel(
+fn ordered_stages(
   channel : @model.Channel,
-  frequencies : Array[Double],
-  motion : @model.Motion,
-) -> Array[@model.Value] raise ResponseError {
+) -> Array[@model.Stage] raise ResponseError {
   guard !channel.stages.is_empty() else {
     raise Invalid("channel has no response stages")
   }
   let ordered = channel.stages.copy()
   ordered.sort_by_key(stage => stage.number)
-  let mut reference = 0.0
   for index, stage in ordered {
     guard stage.number > 0 &&
       (index == 0 || stage.number != ordered[index - 1].number) else {
       raise Invalid("invalid or duplicate stage \{stage.number}")
     }
+  }
+  ordered
+}
+
+///|
+fn evaluate_channel(
+  channel : @model.Channel,
+  frequencies : Array[Double],
+  motion : @model.Motion,
+) -> Array[@model.Value] raise ResponseError {
+  let ordered = ordered_stages(channel)
+  check_decimation_rates(ordered, channel.sample_rate)
+  let (input, _) = response_units(ordered, channel.sensitivity)
+  let mut reference = 0.0
+  for stage in ordered {
     if stage.gain_frequency != 0.0 {
       reference = stage.gain_frequency
     }
   }
-  let mut input_unit = check_stage_units(ordered)
   if channel.sensitivity is Some(sensitivity) {
-    if input_unit.trim().is_empty() {
-      input_unit = sensitivity.input_unit
-    }
     guard sensitivity.value.is_finite() &&
       valid_frequency(sensitivity.frequency) else {
       raise Invalid("invalid instrument sensitivity or frequency")
@@ -252,7 +260,10 @@ fn evaluate_channel(
       reference = sensitivity.frequency
     }
   }
-  let (power, units_per_metre) = conversion(input_unit, motion)
+  let (power, units_per_metre) = conversion(
+    input.map(i => i.name).unwrap_or(""),
+    motion,
+  )
   let stages = ordered.map(stage => {
     prepare(stage, reference) catch {
       Invalid(message) => raise Invalid("stage \{stage.number} \{message}")

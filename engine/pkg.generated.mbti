@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn check_recorded_unit(@model.Channel, String) -> Result[Unit, String]
+
 pub fn evaluate(@model.Channel, Array[Double], motion? : @model.Motion) -> Result[Array[@model.Value], String]
 
 // Errors
