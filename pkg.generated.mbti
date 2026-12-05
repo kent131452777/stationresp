@@ -24,6 +24,8 @@ pub fn evaluate(@model.Channel, Array[Double], motion? : @model.Motion) -> Resul
 
 pub fn parse(String) -> Result[Array[@model.Channel], String]
 
+pub fn parse_oriented(String) -> Result[Array[@model.OrientedChannel], String]
+
 pub fn select(Array[@model.Channel], String, String) -> Result[@model.Channel, String]
 
 pub fn select_window(Array[@model.Channel], String, String, String) -> Result[@model.Channel, String]
@@ -50,6 +52,8 @@ pub using @model {type Epoch}
 pub using @model {type Filter}
 
 pub using @model {type Motion}
+
+pub using @model {type OrientedChannel}
 
 pub using @model {type Sensitivity}
 

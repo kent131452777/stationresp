@@ -10,6 +10,8 @@ pub fn correct_spectrum(String, String, String, FixedArray[Double], FixedArray[D
 
 pub fn correct_wave(String, String, String, FixedArray[Double], FixedArray[Double], String, Double, String) -> FixedArray[Double]
 
+pub fn correct_zne(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String) -> JsZneTrace
+
 pub fn describe(String, String, String) -> String
 
 pub fn evaluate(String, String, String, FixedArray[Double], String) -> FixedArray[Double]
@@ -21,6 +23,9 @@ pub fn inventory(String) -> String
 // Types and methods
 #external
 pub type JsTrace
+
+#external
+pub type JsZneTrace
 
 // Type aliases
 

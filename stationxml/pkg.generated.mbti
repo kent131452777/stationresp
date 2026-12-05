@@ -8,6 +8,8 @@ import {
 // Values
 pub fn parse(String) -> Result[Array[@model.Channel], String]
 
+pub fn parse_oriented(String) -> Result[Array[@model.OrientedChannel], String]
+
 // Errors
 
 // Types and methods

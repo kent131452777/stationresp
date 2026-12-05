@@ -1,0 +1,47 @@
+///|
+/// Geographic components share one UTC array and carry the requested SI unit.
+#external
+pub type JsZneTrace
+
+///|
+extern "js" fn js_zne_trace(
+  times : FixedArray[String],
+  up : FixedArray[Double],
+  north : FixedArray[Double],
+  east : FixedArray[Double],
+) -> JsZneTrace =
+  #| (times, up, north, east) => ({ times, up, north, east })
+
+///|
+#export_name("correctZne")
+pub fn correct_zne(
+  xml : String,
+  data : Bytes,
+  sources : FixedArray[String],
+  band : FixedArray[Double],
+  unit : String,
+  taper : Double,
+  start : String,
+  end : String,
+  recorded_unit : String,
+) -> JsZneTrace {
+  let trace = require_ok(
+    @archive.calibrate_zne(
+      require_ok(@resp.parse_oriented(xml)),
+      data,
+      Array::makei(sources.length(), i => sources[i]),
+      band_corners(band),
+      from?=optional_text(start),
+      until?=optional_text(end),
+      motion=motion(unit),
+      taper_fraction=taper,
+      recorded_unit~,
+    ),
+  )
+  js_zne_trace(
+    FixedArray::from_array(trace.times),
+    FixedArray::from_array(trace.up),
+    FixedArray::from_array(trace.north),
+    FixedArray::from_array(trace.east),
+  )
+}

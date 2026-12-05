@@ -31,6 +31,110 @@ test('the distributed command advertises the release version and archive input',
   assert.equal(help.status, 0);
   assert.ok(help.stdout.includes('StationResp ' + version));
   assert.match(help.stdout, /correct-mseed/);
+  assert.match(help.stdout, /correct-zne/);
+  assert.match(help.stdout, /--channels/);
+});
+
+const zneDir = path.join(__dirname, 'reference', 'zne');
+const zneXml = path.join(zneDir, 'anmo.xml');
+const zneSeed = path.join(zneDir, 'anmo.mseed');
+const zneIds = 'IU.ANMO.00.BH1,IU.ANMO.00.BH2,IU.ANMO.00.BHZ';
+const zneWindow = [
+  '--from',
+  '2010-02-27T06:52:03Z',
+  '--until',
+  '2010-02-27T06:52:05Z',
+  '--band',
+  '0.02,0.04,4,8',
+];
+
+test('correct-zne accepts binary stdin and returns each SI quantity on the same 40 timestamps', () => {
+  const raw = readFileSync(zneSeed);
+  for (const [quantity, suffix] of [
+    ['velocity', 'm_s'],
+    ['acceleration', 'm_s2'],
+    ['displacement', 'm'],
+  ]) {
+    const result = run(
+      [
+        'correct-zne',
+        zneXml,
+        '--input',
+        '-',
+        '--channels',
+        zneIds,
+        '--unit',
+        quantity,
+        ...zneWindow,
+      ],
+      raw,
+    );
+    assert.equal(result.status, 0, result.stderr);
+    const [header, ...rows] = result.stdout.trimEnd().split(/\r?\n/);
+    assert.equal(header, 'time_utc,up_' + suffix + ',north_' + suffix + ',east_' + suffix);
+    assert.equal(rows.length, 40);
+    const vertical = run([
+      'correct-mseed',
+      zneXml,
+      '--id',
+      'IU.ANMO.00.BHZ',
+      '--input',
+      zneSeed,
+      '--unit',
+      quantity,
+      ...zneWindow,
+    ]);
+    assert.equal(vertical.status, 0, vertical.stderr);
+    const reference = vertical.stdout.trimEnd().split(/\r?\n/).slice(1);
+    const north = [],
+      east = [];
+    for (let i = 0; i < rows.length; i++) {
+      const [timestamp, z, n, e] = rows[i].split(',');
+      assert.ok(timestamp.startsWith('2010-02-27T06:52:0'));
+      assert.equal(Number(z), Number(reference[i].split(',')[2]));
+      north.push(Number(n));
+      east.push(Number(e));
+    }
+    assert.ok(north.every(Number.isFinite) && east.every(Number.isFinite));
+    assert.ok(north.some((n, i) => n !== east[i]));
+  }
+});
+
+test('three-axis calibration reports ambiguous input and preserves an existing output', () => {
+  const folder = mkdtempSync(path.join(tmpdir(), 'stationresp-three-axis-'));
+  try {
+    const out = path.join(folder, 'motion.csv');
+    writeFileSync(out, 'previous');
+    for (const [ids, unit, message] of [
+      [
+        'IU.ANMO.00.BHZ,IU.ANMO.00.BHZ,IU.ANMO.00.BH2',
+        'velocity',
+        /distinct|duplicate|different/i,
+      ],
+      [zneIds, 'native', /native|physical|motion/i],
+      ['IU.ANMO.00.BHZ,IU.ANMO.00.BH1', 'velocity', /three|3/i],
+    ]) {
+      const result = run([
+        'correct-zne',
+        zneXml,
+        '--input',
+        zneSeed,
+        '--channels',
+        ids,
+        '--unit',
+        unit,
+        '-o',
+        out,
+        ...zneWindow,
+      ]);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, message);
+      assert.equal(result.stdout, '');
+      assert.equal(readFileSync(out, 'utf8'), 'previous');
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test('a binary pipe supports a half-open UTC window and preserves recorded timestamps', () => {

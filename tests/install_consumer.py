@@ -2,10 +2,13 @@
 """Use the packaged module from an independent consumer, locally or from MoonCakes."""
 
 import argparse
+import base64
+import gzip
 import math
 import re
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 from tempfile import TemporaryDirectory
 import zipfile
@@ -52,6 +55,43 @@ def write_archive_example(package, consumer, name):
     (example / "main.mbt").write_text(program, encoding="utf-8")
 
 
+def write_zne_example(package, consumer, name):
+    """Exercise the published three-axis API with the full Maule event fixture."""
+    example = consumer / "zne"
+    example.mkdir()
+    (example / "moon.pkg").write_text(
+        f'import {{ "{name}" @station, "{name}/mseed" @archive, "moonbitlang/core/encoding/base64", }}\n'
+        'pkgtype(kind: "executable")\n', encoding="utf-8",
+    )
+    fixture = package / "tests/reference/zne"
+    xml = "\n".join("    #|" + line for line in (fixture / "anmo.xml").read_text(encoding="utf-8").splitlines())
+    encoded = base64.b64encode((fixture / "anmo.mseed").read_bytes()).decode("ascii")
+    program = f'''fn main {{
+  let xml =
+{xml}
+  let inventory = @station.parse_oriented(xml).unwrap()
+  let bytes = try! @base64.decode("{encoded}")
+  let trace = @archive.calibrate_zne(inventory, bytes,
+    ["IU.ANMO.00.BH2", "IU.ANMO.00.BHZ", "IU.ANMO.00.BH1"],
+    {{ low_stop: 0.02, low_pass: 0.04, high_pass: 4.0, high_stop: 8.0 }},
+    from="2010-02-27T06:52:00Z", until="2010-02-27T06:55:00Z",
+  ).unwrap()
+  println(trace.times.length())
+  println(trace.times[0])
+  println(trace.times[trace.times.length() - 1])
+  println(trace.times[1800])
+  println(trace.up[1800])
+  println(trace.north[1800])
+  println(trace.east[1800])
+}}
+'''
+    (example / "main.mbt").write_text(program, encoding="utf-8")
+    row = struct.Struct("<qddd")
+    with gzip.open(fixture / "anmo-zne.bin.gz", "rb") as reference:
+        reference.seek(1800 * row.size)
+        return row.unpack(reference.read(row.size))[1:]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--registry", action="store_true", help="install the version in moon.mod from MoonCakes")
@@ -95,6 +135,7 @@ def main():
             run([moon, "work", "init", "stationresp", "consumer"], work)
         shutil.copyfile(package / "examples" / "response" / "main.mbt", consumer / "main.mbt")
         write_archive_example(package, consumer, name)
+        expected_zne = write_zne_example(package, consumer, name)
         for target in ("js", "wasm-gc"):
             output = run([moon, "run", ".", "--target", target, "--frozen", "--deny-warn"], consumer)
             match = re.fullmatch(
@@ -111,6 +152,15 @@ def main():
             if output.splitlines() != expected:
                 raise ValueError(f"unexpected archive consumer output on {target}: {output!r}")
             print(f"PASS {name}/mseed on {target}: selected 20 timestamped samples from the ANMO archive")
+            output = run([moon, "run", "zne", "--target", target, "--frozen", "--deny-warn"], consumer)
+            lines = output.splitlines()
+            if (len(lines) != 7 or lines[:4] != ["3600", "2010-02-27T06:52:00.019538000Z",
+                                                "2010-02-27T06:54:59.969539000Z",
+                                                "2010-02-27T06:53:30.019539000Z"] or
+                    not all(math.isclose(float(got), want, rel_tol=1e-8, abs_tol=1e-13)
+                            for got, want in zip(lines[4:], expected_zne))):
+                raise ValueError(f"unexpected ZNE calibration on {target}: {output!r}")
+            print(f"PASS {name}/mseed on {target}: 3,600 Maule rows, UTC bounds and independent midpoint vector")
 
 
 if __name__ == "__main__":

@@ -71,6 +71,13 @@ pub(all) enum Motion {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct OrientedChannel {
+  channel : Channel
+  azimuth : Double?
+  dip : Double?
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Sensitivity {
   value : Double
   frequency : Double

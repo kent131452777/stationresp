@@ -1,6 +1,6 @@
 name = "kent131452777/stationresp"
 
-version = "0.2.0"
+version = "0.3.0"
 
 import {
   "Milky2018/xml@0.6.1",
@@ -11,7 +11,7 @@ license = "MIT"
 
 repository = "https://github.com/kent131452777/stationresp"
 
-description = "Evaluate and apply seismic instrument responses from FDSN StationXML"
+description = "Calibrate miniSEED waveforms and recover three-component ground motion using FDSN StationXML"
 
 preferred_target = "js"
 

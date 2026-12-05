@@ -15,17 +15,20 @@ Usage: stationresp COMMAND STATION.xml [options]
   correct-spectrum  Convert complex counts to a ground-motion spectrum
   correct-wave      Remove instrument response from a timestamped count series
   correct-mseed     Calibrate a channel directly from a miniSEED 2 or 3 archive
+  correct-zne       Calibrate three sensor axes to geographic up, north and east
 
 Selection: --id NET.STA.LOC.CHA (or FDSN source ID), --time ISO-8601
 Frequency: --frequencies 0.01,0.1,1 or --logspace MIN,MAX,COUNT
 Motion:    --unit native|displacement|velocity|acceleration (default velocity)
 Recorded:  --input-unit UNIT for inverse calibration (default counts)
-Input:     --input FILE, or --input - for stdin (binary stdin for correct-mseed)
+Input:     --input FILE, or --input - for stdin (binary for miniSEED)
 Check:     --input reference.fap, optional --rtol 0.0001 --atol 0 --phase-tol 0.01
 Waveform:  --band F1,F2,F3,F4 in Hz, optional --taper 0.05 (fraction per end).
            Calibrate one continuous channel per selection.
 Archive:   --id NET.STA.LOC.CHA or full source ID, --from ISO-8601 (inclusive),
            --until ISO-8601 (exclusive). Both time limits are optional.
+ZNE:       --channels ID1,ID2,ID3 from the same station and location, in any order.
+           Uses their overlapping samples. Choose displacement, velocity or acceleration.
 Output:    -o, --output FILE (default stdout). STATION.xml may also be -.
 `;
 }
@@ -38,6 +41,7 @@ const optionsByCommand = {
   'correct-spectrum': ['id', 'time', 'input', 'unit', 'input-unit'],
   'correct-wave': ['input', 'unit', 'input-unit', 'band', 'taper'],
   'correct-mseed': ['input', 'unit', 'input-unit', 'band', 'taper', 'id', 'from', 'until'],
+  'correct-zne': ['input', 'unit', 'input-unit', 'band', 'taper', 'channels', 'from', 'until'],
 };
 const decimal = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$/;
 function number(value, label) {
@@ -205,9 +209,34 @@ function calibratedWave(cmd, opts, core, xml, unit) {
   const band = Float64Array.from(numbers(required(opts, 'band'), 'band corner'));
   const taper = opts.has('taper') ? number(opts.get('taper'), 'taper fraction') : 0.05;
   const recordedUnit = opts.get('input-unit') ?? 'counts';
-  if (cmd === 'correct-mseed') {
+  if (cmd === 'correct-mseed' || cmd === 'correct-zne') {
     for (const key of ['id', 'from', 'until']) {
       if (opts.has(key) && !opts.get(key).trim()) throw Error('empty value for --' + key);
+    }
+    const from = opts.get('from') ?? '';
+    const until = opts.get('until') ?? '';
+    if (cmd === 'correct-zne') {
+      const ids = required(opts, 'channels')
+        .split(',')
+        .map((id) => id.trim());
+      if (ids.length !== 3 || ids.some((id) => !id))
+        throw Error('--channels requires three nonempty channel IDs');
+      const trace = core.correctZne(
+        xml,
+        readBytes(input),
+        ids,
+        band,
+        unit,
+        taper,
+        from,
+        until,
+        recordedUnit,
+      );
+      const suffix = { displacement: 'm', velocity: 'm_s', acceleration: 'm_s2' }[unit];
+      return csv([
+        ['time_utc', 'up_' + suffix, 'north_' + suffix, 'east_' + suffix],
+        ...trace.times.map((time, i) => [time, trace.up[i], trace.north[i], trace.east[i]]),
+      ]);
     }
     const trace = core.correctMseed(
       xml,
@@ -216,8 +245,8 @@ function calibratedWave(cmd, opts, core, xml, unit) {
       unit,
       taper,
       opts.get('id') ?? '',
-      opts.get('from') ?? '',
-      opts.get('until') ?? '',
+      from,
+      until,
       recordedUnit,
     );
     return waveTable(trace.source, trace.times, trace.values, unit);
@@ -327,7 +356,7 @@ function main(argv, core, version) {
     ];
     result = csv([columns, ...checked.map((row) => columns.map((k) => row[k]))]);
     if (checked.some((r) => !r.passed)) process.exitCode = 2;
-  } else if (cmd === 'correct-wave' || cmd === 'correct-mseed') {
+  } else if (cmd === 'correct-wave' || cmd === 'correct-mseed' || cmd === 'correct-zne') {
     result = calibratedWave(cmd, opts, core, xml, unit);
   } else {
     let fsamples, values;
