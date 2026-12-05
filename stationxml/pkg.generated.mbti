@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "kent131452777/stationresp/stationxml"
+
+import {
+  "kent131452777/stationresp/model",
+}
+
+// Values
+pub fn parse(String) -> Result[Array[@model.Channel], String]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
