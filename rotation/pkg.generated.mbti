@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "kent131452777/stationresp/rotation"
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Rotation {
+  // private fields
+}
+pub fn Rotation::apply(Self, Double, Double, Double) -> (Double, Double, Double)
+pub fn Rotation::new((Double, Double), (Double, Double), (Double, Double)) -> Result[Self, String]
+
+// Type aliases
+
+// Traits
