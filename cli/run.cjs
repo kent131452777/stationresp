@@ -1,0 +1,187 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const {randomUUID} = require('node:crypto');
+
+const help = `StationResp 0.1.0 — seismic instrument response tools
+
+Usage: stationresp COMMAND STATION.xml [options]
+  list              List channel epochs, sample rates and filter counts
+  describe          Show the matching epoch, original units and filter stages as JSON
+  eval              Evaluate a complex response at selected frequencies
+  correct-spectrum  Convert complex counts to a ground-motion spectrum
+  correct-wave      Remove instrument response from a timestamped count series
+
+Selection: --id NET.STA.LOC.CHA (or FDSN source ID), --time ISO-8601
+Frequency: --frequencies 0.01,0.1,1 or --logspace MIN,MAX,COUNT
+Motion:    --unit native|displacement|velocity|acceleration (default velocity)
+Input:     --input FILE.csv for spectrum or waveform; use - for stdin
+Waveform:  --band F1,F2,F3,F4 in Hz, optional --taper 0.05 (fraction per end).
+           Source ID and time are read from the waveform. One continuous channel per file.
+Output:    -o, --output FILE (default stdout). STATION.xml may also be -.
+`;
+
+const optionsByCommand = {
+  list: [],
+  describe: ['id','time'],
+  eval: ['id','time','frequencies','logspace','unit'],
+  'correct-spectrum': ['id','time','input','unit'],
+  'correct-wave': ['input','unit','band','taper'],
+};
+const decimal = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$/;
+function number(value, label) {
+  const s = String(value).trim();
+  if (!decimal.test(s) || !Number.isFinite(Number(s))) throw Error('invalid '+label+': '+value);
+  return Number(s);
+}
+function numbers(s, label) {
+  return s.split(',').map(x=>number(x,label));
+}
+function required(opts, key) {
+  if (!opts.has(key)) throw Error('missing --'+key);
+  return opts.get(key);
+}
+function parseOptions(cmd, args) {
+  const allowed = optionsByCommand[cmd];
+  if (!allowed) throw Error('unknown command '+cmd+' (see --help)');
+  const opts = new Map();
+  for (let i=0;i<args.length;i+=2) {
+    const flag=args[i];
+    const key=flag==='-o' ? 'output' : flag.startsWith('--') ? flag.slice(2) : '';
+    if (key!=='output' && !allowed.includes(key)) throw Error('unknown option '+flag+' for '+cmd);
+    if (opts.has(key) || i+1===args.length) throw Error('duplicate option or missing value for '+flag);
+    opts.set(key,args[i+1]);
+  }
+  return opts;
+}
+function frequencies(opts) {
+  if (opts.has('frequencies') === opts.has('logspace')) throw Error('choose --frequencies or --logspace');
+  if (opts.has('frequencies')) return numbers(opts.get('frequencies'),'frequency');
+  const spec=numbers(opts.get('logspace'),'logarithmic grid');
+  const [low,high,n]=spec;
+  if (spec.length!==3 || !(0<low && low<high) || !Number.isSafeInteger(n) || n<2 || n>1000000)
+    throw Error('expected positive MIN < MAX and COUNT between 2 and 1000000');
+  return Array.from({length:n},(_,i)=>i===0 ? low : i===n-1 ? high : Math.exp(Math.log(low)+(Math.log(high)-Math.log(low))*i/(n-1)));
+}
+function readText(file) {
+  return new TextDecoder('utf-8',{fatal:true}).decode(fs.readFileSync(file==='-' ? 0 : file));
+}
+function csvField(value) {
+  const s = value==null ? '' : String(value);
+  return /[",\r\n]/.test(s) ? '"'+s.replaceAll('"','""')+'"' : s;
+}
+function csv(rows) {
+  return rows.map(row=>row.map(csvField).join(',')).join('\n')+'\n';
+}
+// These input tables contain numeric values, FDSN identifiers and ISO times.
+// Each sample occupies one line; quotes and doubled quotes follow CSV rules.
+function splitRow(line) {
+  const row=[];
+  let pos=0;
+  while (pos<=line.length) {
+    let cell='';
+    if (line[pos]==='"') {
+      pos++;
+      let closed=false;
+      while (pos<line.length) {
+        const ch=line[pos++];
+        if (ch!=='"') cell+=ch;
+        else if (line[pos]==='"') { cell+='"';pos++; }
+        else { closed=true;break; }
+      }
+      if (!closed || (pos<line.length && line[pos]!==',')) throw Error('malformed quoted CSV field');
+    } else {
+      const end=line.indexOf(',',pos);
+      cell=line.slice(pos,end<0 ? line.length : end);
+      if (cell.includes('"')) throw Error('unexpected quote in CSV field');
+      pos=end<0 ? line.length : end;
+    }
+    row.push(cell);
+    if (pos===line.length) break;
+    pos++;
+  }
+  return row;
+}
+function table(text, fields) {
+  const lines=text.split(/\r?\n/).filter(l=>l.trim()!=='');
+  if (lines.length<2) throw Error('CSV needs a header and data rows');
+  const header=splitRow(lines[0]).map(s=>s.trim());
+  if (new Set(header).size!==header.length) throw Error('duplicate CSV column');
+  const indices=fields.map(k=>{
+    const i=header.indexOf(k);
+    if (i<0) throw Error('missing CSV column '+k);
+    return i;
+  });
+  return lines.slice(1).map((line,i)=>{
+    const row=splitRow(line);
+    if (row.length!==header.length) throw Error('wrong column count on CSV row '+(i+2));
+    return indices.map(j=>row[j]);
+  });
+}
+function publish(file, text, inputs) {
+  if (!file || file==='-') { process.stdout.write(text); return; }
+  let dest;
+  try {dest=fs.statSync(file,{bigint:true});} catch(err) {if (err.code!=='ENOENT') throw err;}
+  if (dest && !dest.isFile()) throw Error('output must be a regular file');
+  if (dest) for (const input of inputs.filter(x=>x && x!=='-')) {
+    const st=fs.statSync(input,{bigint:true});
+    if (st.dev===dest.dev && st.ino===dest.ino) throw Error('output would replace an input file');
+  }
+  const temp=path.join(path.dirname(path.resolve(file)),'.stationresp-'+randomUUID()+'.tmp');
+  try {
+    fs.writeFileSync(temp,text,{flag:'wx'});
+    fs.renameSync(temp,file);
+  } finally { try {fs.unlinkSync(temp);} catch(err){if(err.code!=='ENOENT') throw err;} }
+}
+function main(argv, core) {
+  if (!argv.length || argv[0]==='--help' || argv[0]==='-h') {process.stdout.write(help);return;}
+  if (argv[0]==='--version') {process.stdout.write('0.1.0\n');return;}
+  const [cmd,file,...args]=argv;
+  const opts=parseOptions(cmd,args);
+  if (!file) throw Error('supply a StationXML file or - for stdin');
+  if (file==='-' && opts.get('input')==='-') throw Error('only one input can be stdin');
+  const xml=readText(file);
+  const unit=opts.get('unit')??'velocity';
+  const id=opts.get('id');
+  const at=opts.get('time');
+  if (cmd==='describe'||cmd==='eval'||cmd==='correct-spectrum') {required(opts,'id');required(opts,'time');}
+  const hasUnit=['native','displacement','velocity','acceleration'].includes(unit);
+  if (!hasUnit) throw Error('unknown motion unit '+unit);
+  let result;
+  if (cmd==='list') {
+    const channels=JSON.parse(core.inventory(xml));
+    result=csv([['id','start','end','sample_rate_hz','stage_count','input_unit','output_unit'],
+      ...channels.map(c=>[c.id,c.start,c.end,c.sample_rate_hz,c.stages.length,c.input_unit,c.output_unit])]);
+  } else if (cmd==='describe') {
+    result=JSON.stringify(JSON.parse(core.describe(xml,id,at)),null,2)+'\n';
+  } else if (cmd==='correct-wave') {
+    const rows=table(readText(required(opts,'input')),['source_id','time_utc','value']);
+    const sid=rows[0][0];
+    if (rows.some(row=>row[0]!==sid)) throw Error('waveform contains multiple source IDs; extract one channel first');
+    const times=rows.map(row=>row[1]);
+    const counts=Float64Array.from(rows,row=>number(row[2],'sample'));
+    const band=numbers(required(opts,'band'),'band corner');
+    const taper=opts.has('taper') ? number(opts.get('taper'),'taper fraction') : 0.05;
+    const values=core.correctWave(xml,sid,JSON.stringify(times),counts,Float64Array.from(band),unit,taper);
+    const column={velocity:'velocity_m_s',displacement:'displacement_m',acceleration:'acceleration_m_s2',native:'native_value'}[unit];
+    result=csv([['source_id','time_utc',column],...times.map((t,i)=>[sid,t,values[i]])]);
+  } else {
+    let fsamples,values;
+    if (cmd==='eval') {
+      fsamples=frequencies(opts);
+      values=core.evaluate(xml,id,at,Float64Array.from(fsamples),unit);
+    } else {
+      const rows=table(readText(required(opts,'input')),['frequency_hz','real','imaginary']);
+      fsamples=rows.map(row=>number(row[0],'frequency'));
+      const data=Float64Array.from(rows.flatMap(row=>[number(row[1],'real coefficient'),number(row[2],'imaginary coefficient')]));
+      values=core.correctSpectrum(xml,id,at,Float64Array.from(fsamples),data,unit);
+    }
+    result=csv([['frequency_hz','real','imaginary','amplitude','phase_deg'],...fsamples.map((f,i)=>{
+      const re=values[2*i],im=values[2*i+1];
+      return [f,re,im,Math.hypot(re,im),Math.atan2(im,re)*180/Math.PI];
+    })]);
+  }
+  publish(opts.get('output'),result,[file,opts.get('input')]);
+}
+module.exports = main;
