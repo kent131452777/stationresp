@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn canonical_id(String) -> String
+
 pub fn channel_id(@model.Channel) -> String
 
 pub fn check_grid(Array[String], Double) -> Result[Unit, String]
@@ -19,6 +21,14 @@ pub fn select_window(Array[@model.Channel], String, String, String) -> Result[@m
 // Errors
 
 // Types and methods
+#derive(Compare, Eq)
+pub struct UtcInstant {
+  // private fields
+}
+pub fn UtcInstant::from_ordinal(Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Self, String]
+pub fn UtcInstant::offset(Self, Int64, Int32) -> Result[Self, String]
+pub fn UtcInstant::parse(String) -> Result[Self, String]
+pub fn UtcInstant::to_utc(Self) -> String
 
 // Type aliases
 

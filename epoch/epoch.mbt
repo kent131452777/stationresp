@@ -1,12 +1,4 @@
 ///|
-#derive(Eq, Compare)
-priv struct Stamp {
-  seconds : Int64
-  leap : Int32
-  fraction : Int32
-}
-
-///|
 priv suberror ClockError {
   BadTime(String)
 }
@@ -26,7 +18,7 @@ fn digits(s : String, pos : Int32, width : Int32) -> Int32 raise ClockError {
 }
 
 ///|
-fn clock(s : String) -> Stamp raise ClockError {
+fn clock(s : String) -> UtcInstant raise ClockError {
   let n = s.length()
   guard n >= 10 && s.at(4) == 45 && s.at(7) == 45 else {
     raise BadTime("expected ISO date: " + s)
@@ -34,36 +26,16 @@ fn clock(s : String) -> Stamp raise ClockError {
   let year = digits(s, 0, 4)
   let month = digits(s, 5, 2)
   let day = digits(s, 8, 2)
-  let leap_year = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
-  let months = [
-    31,
-    if leap_year {
-      29
-    } else {
-      28
-    },
-    31,
-    30,
-    31,
-    30,
-    31,
-    31,
-    30,
-    31,
-    30,
-    31,
-  ]
   guard year > 0 &&
     month >= 1 &&
     month <= 12 &&
     day >= 1 &&
-    day <= months[month - 1] else {
+    day <= days_in_month(year, month) else {
     raise BadTime("invalid calendar date: " + s)
   }
-  let y = year - 1
-  let mut days = 365 * y + y / 4 - y / 100 + y / 400 + day - 1
-  for i in 0..<(month - 1) {
-    days += months[i]
+  let mut days = days_before_year(year) + day - 1
+  for m in 1..<month {
+    days += days_in_month(year, m)
   }
   let mut hour = 0
   let mut minute = 0
@@ -120,10 +92,7 @@ fn clock(s : String) -> Stamp raise ClockError {
   }
   let seconds = days.to_int64() * 86400L +
     (hour * 3600 + minute * 60 + second.min(59) - zone).to_int64()
-  guard second != 60 || known_leap_second(seconds) else {
-    raise BadTime("invalid UTC leap second: " + s)
-  }
-  { seconds, leap: if second == 60 { 1 } else { 0 }, fraction: frac, }
+  from_civil(seconds, second == 60, frac)
 }
 
 ///|
@@ -145,7 +114,9 @@ pub fn channel_id(c : @model.Channel) -> String {
 }
 
 ///|
-fn canonical_id(id : String) -> String {
+/// Convert a conventional six-component FDSN source ID to its dotted NSLC.
+/// Extended identifiers and other strings retain their exact identity.
+pub fn canonical_id(id : String) -> String {
   if id.has_prefix("FDSN:") {
     let p = id[5:].split("_").to_array()
     if p.length() == 6 &&
@@ -178,9 +149,9 @@ fn matches_id(c : @model.Channel, id : String) -> Bool {
 }
 
 ///|
-fn interval(c : @model.Channel) -> (Stamp?, Stamp?) raise ClockError {
-  let mut start : Stamp? = None
-  let mut end : Stamp? = None
+fn interval(c : @model.Channel) -> (UtcInstant?, UtcInstant?) raise ClockError {
+  let mut start : UtcInstant? = None
+  let mut end : UtcInstant? = None
   for bounds in c.parents + [c.epoch] {
     if bounds.start is Some(s) {
       let t = clock(s)
@@ -221,7 +192,7 @@ pub fn select(
 ) -> Result[@model.Channel, String] {
   try {
     let t = clock(at)
-    let matches : Array[(@model.Channel, Stamp?, Stamp?)] = []
+    let matches : Array[(@model.Channel, UtcInstant?, UtcInstant?)] = []
     for c in channels {
       if !matches_id(c, id) {
         continue
