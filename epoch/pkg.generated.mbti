@@ -16,6 +16,8 @@ pub fn compare_time(String, String) -> Result[Int32, String]
 
 pub fn effective_interval(@model.Channel) -> Result[(UtcInstant?, UtcInstant?), String]
 
+pub fn matches_id(@model.Channel, String) -> Bool
+
 pub fn select(Array[@model.Channel], String, String) -> Result[@model.Channel, String]
 
 pub fn select_window(Array[@model.Channel], String, String, String) -> Result[@model.Channel, String]

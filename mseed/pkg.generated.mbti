@@ -9,6 +9,8 @@ import {
 // Values
 pub fn calibrate(Array[@model.Channel], Bytes, @trace.Band, source_id? : String, from? : String, until? : String, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[CalibratedTrace, String]
 
+pub fn calibrate_archive(Array[@model.Channel], Bytes, @trace.Band, source_id? : String, from? : String, until? : String, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[Array[CalibratedTrace], String]
+
 pub fn calibrate_zne(Array[@model.OrientedChannel], Bytes, Array[String], @trace.Band, from? : String, until? : String, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[ZneTrace, String]
 
 // Errors

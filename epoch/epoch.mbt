@@ -138,7 +138,8 @@ pub fn canonical_id(id : String) -> String {
 }
 
 ///|
-fn matches_id(c : @model.Channel, id : String) -> Bool {
+/// Match a recorded identifier to a channel, respecting explicit FDSN aliases.
+pub fn matches_id(c : @model.Channel, id : String) -> Bool {
   if c.source_id == Some(id) {
     return true
   }

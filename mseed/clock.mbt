@@ -17,7 +17,7 @@ fn same_frequency(a : Double, b : Double) -> Bool {
 }
 
 ///|
-fn check_boundary(
+fn check_sample_order(
   previous : Segment,
   current : Segment,
 ) -> Unit raise ArchiveError {
@@ -29,6 +29,16 @@ fn check_boundary(
       "miniSEED byte \{at} (\{id}): duplicate or overlapping samples at \{actual.to_utc()}",
     )
   }
+}
+
+///|
+// A positive missing interval can separate independent traces. Backward or
+// overlapping sample grids are errors even when processing a batch.
+fn has_gap(previous : Segment, current : Segment) -> Bool raise ArchiveError {
+  check_sample_order(previous, current)
+  let at = current.byte_offset
+  let id = current.record.header.source_id
+  let actual = current.first_time
   let expected = sample_instant(
     previous.start,
     previous.record.header.rate,
@@ -37,7 +47,7 @@ fn check_boundary(
     Invalid(message) => raise Invalid("miniSEED byte \{at} (\{id}): \{message}")
   }
   if expected == actual {
-    return
+    return false
   }
   // Legacy starts can be truncated or rounded to 100 us (without B1001) or
   // 1 us. Keep the 2 us observation allowance for clocks carried into v3.
@@ -54,8 +64,29 @@ fn check_boundary(
   }
   // If lo + allowance falls beyond year 9999, every representable hi is within it.
   if lo.offset(0L, allowance) is Ok(limit) && hi > limit {
+    if actual > expected {
+      return true
+    }
     raise Invalid(
       "miniSEED byte \{at} (\{id}): gap, overlap or clock offset; expected \{expected.to_utc()}, recorded \{actual.to_utc()}",
+    )
+  }
+  false
+}
+
+///|
+fn check_boundary(
+  previous : Segment,
+  current : Segment,
+) -> Unit raise ArchiveError {
+  if has_gap(previous, current) {
+    let expected = sample_instant(
+      previous.start,
+      previous.record.header.rate,
+      previous.end,
+    )
+    raise Invalid(
+      "miniSEED byte \{current.byte_offset} (\{current.record.header.source_id}): gap, overlap or clock offset; expected \{expected.to_utc()}, recorded \{current.first_time.to_utc()}",
     )
   }
 }
