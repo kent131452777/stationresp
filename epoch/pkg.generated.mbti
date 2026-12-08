@@ -29,10 +29,13 @@ pub fn select_window(Array[@model.Channel], String, String, String) -> Result[@m
 pub struct UtcInstant {
   // private fields
 }
+pub fn UtcInstant::crosses_leap_second(Self, Self) -> Bool
 pub fn UtcInstant::from_ordinal(Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Self, String]
 pub fn UtcInstant::offset(Self, Int64, Int32) -> Result[Self, String]
 pub fn UtcInstant::parse(String) -> Result[Self, String]
+pub fn UtcInstant::seconds_since(Self, Self) -> Double
 pub fn UtcInstant::shift_ns(Self, Int64) -> Result[Self, String]
+pub fn UtcInstant::to_ordinal(Self) -> (Int32, Int32, Int32, Int32, Int32, Int32)
 pub fn UtcInstant::to_utc(Self) -> String
 
 // Type aliases

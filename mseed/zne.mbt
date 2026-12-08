@@ -179,7 +179,7 @@ fn check_component_clock(
 /// before demeaning, tapering or response removal. Each axis is corrected to
 /// the requested SI motion and then rotated using its active StationXML
 /// azimuth and dip. Gaps and incompatible clocks or responses are errors.
-pub fn calibrate_zne(
+fn calibrated_zne(
   inventory : Array[@station.OrientedChannel],
   data : Bytes,
   sources : Array[String],
@@ -189,7 +189,7 @@ pub fn calibrate_zne(
   motion~ : @station.Motion = Velocity,
   taper_fraction~ : Double = 0.05,
   recorded_unit~ : String = "counts",
-) -> Result[ZneTrace, String] {
+) -> Result[(ZneTrace, @station.Channel, Double), String] {
   try {
     guard sources.length() == 3 && sources.every(s => !s.trim().is_empty()) else {
       raise Invalid("ZNE calibration requires three explicit source IDs")
@@ -278,8 +278,40 @@ pub fn calibrate_zne(
       north.push(n)
       east.push(e)
     }
-    Ok({ times: reference.times.map(t => t.to_utc()), up, north, east, })
+    Ok(
+      (
+        { times: reference.times.map(t => t.to_utc()), up, north, east, },
+        reference.channel,
+        reference.rate,
+      ),
+    )
   } catch {
     Invalid(message) => Err(message)
   }
+}
+
+///|
+/// Calibrate the common sample window and rotate to geographic SI motion.
+pub fn calibrate_zne(
+  inventory : Array[@station.OrientedChannel],
+  data : Bytes,
+  sources : Array[String],
+  band : @station.Band,
+  from? : String,
+  until? : String,
+  motion~ : @station.Motion = Velocity,
+  taper_fraction~ : Double = 0.05,
+  recorded_unit~ : String = "counts",
+) -> Result[ZneTrace, String] {
+  calibrated_zne(
+    inventory,
+    data,
+    sources,
+    band,
+    from?,
+    until?,
+    motion~,
+    taper_fraction~,
+    recorded_unit~,
+  ).map(result => result.0)
 }

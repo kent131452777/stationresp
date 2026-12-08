@@ -2,6 +2,7 @@ import {
   "kent131452777/stationresp" @station,
   "kent131452777/stationresp/epoch",
   "kent131452777/stationresp/rotation",
+  "kent131452777/stationresp/sac",
   "kent131452777/stationresp/trace",
   "kent131452777/steimpack" @wave,
   "kent131452777/steimpack/mseed" @record,

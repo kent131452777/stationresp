@@ -11,7 +11,11 @@ pub fn calibrate(Array[@model.Channel], Bytes, @trace.Band, source_id? : String,
 
 pub fn calibrate_archive(Array[@model.Channel], Bytes, @trace.Band, source_id? : String, from? : String, until? : String, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[Array[CalibratedTrace], String]
 
+pub fn calibrate_sac(Array[@model.OrientedChannel], Bytes, @trace.Band, split? : Bool, source_id? : String, from? : String, until? : String, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[Array[SacFile], String]
+
 pub fn calibrate_zne(Array[@model.OrientedChannel], Bytes, Array[String], @trace.Band, from? : String, until? : String, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[ZneTrace, String]
+
+pub fn calibrate_zne_sac(Array[@model.OrientedChannel], Bytes, Array[String], @trace.Band, from? : String, until? : String, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[Array[SacFile], String]
 
 // Errors
 
@@ -20,6 +24,17 @@ pub(all) struct CalibratedTrace {
   source_id : String
   times : Array[String]
   values : Array[Double]
+}
+
+pub(all) struct SacFile {
+  source_id : String
+  channel_id : String
+  data : Bytes
+  sample_count : Int32
+  sample_rate : Double
+  first_time : String
+  last_time : String
+  max_time_error_seconds : Double
 }
 
 pub(all) struct ZneTrace {

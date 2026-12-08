@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "kent131452777/stationresp/sac"
+
+import {
+  "kent131452777/stationresp/model",
+}
+
+// Values
+pub fn encode(Header, Array[String], Array[Double], @model.Motion) -> Result[Encoded, String]
+
+// Errors
+
+// Types and methods
+pub(all) struct Encoded {
+  data : Bytes
+  max_time_error_seconds : Double
+}
+
+pub(all) struct Header {
+  network : String
+  station : String
+  location : String
+  channel : String
+  sample_rate : Double
+  azimuth : Double?
+  dip : Double?
+}
+
+// Type aliases
+
+// Traits
