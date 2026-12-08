@@ -65,3 +65,40 @@ pub fn correct_mseed(
     FixedArray::from_array(trace.values),
   )
 }
+
+///|
+#export_name("correctArchive")
+pub fn correct_archive(
+  xml : String,
+  data : Bytes,
+  band : FixedArray[Double],
+  unit : String,
+  taper : Double,
+  source : String,
+  start : String,
+  end : String,
+  recorded_unit : String,
+) -> FixedArray[JsTrace] {
+  let traces = require_ok(
+    @archive.calibrate_archive(
+      require_ok(@resp.parse(xml)),
+      data,
+      band_corners(band),
+      source_id?=optional_text(source),
+      from?=optional_text(start),
+      until?=optional_text(end),
+      motion=motion(unit),
+      taper_fraction=taper,
+      recorded_unit~,
+    ),
+  )
+  FixedArray::from_array(
+    traces.map(trace => {
+      js_trace(
+        trace.source_id,
+        FixedArray::from_array(trace.times),
+        FixedArray::from_array(trace.values),
+      )
+    }),
+  )
+}

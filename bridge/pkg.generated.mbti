@@ -4,6 +4,8 @@ package "kent131452777/stationresp/bridge"
 // Values
 pub fn compare(String, String, String, FixedArray[Double], String, Double, Double, Double) -> String
 
+pub fn correct_archive(String, Bytes, FixedArray[Double], String, Double, String, String, String, String) -> FixedArray[JsTrace]
+
 pub fn correct_mseed(String, Bytes, FixedArray[Double], String, Double, String, String, String, String) -> JsTrace
 
 pub fn correct_spectrum(String, String, String, FixedArray[Double], FixedArray[Double], String, String) -> FixedArray[Double]

@@ -4,7 +4,7 @@ StationResp 把地震仪记录的数字计数换算成地面运动。给它一�
 
 项目提供 MoonBit 库和单文件命令行。命令行已包含同一份 MoonBit 计算核心，使用 Node.js 22 或更高版本即可离线运行。
 
-只运行命令行时可直接下载 `stationresp.cjs`。要查看三分量示例输出，可下载同页的 `maule-anmo-zne.csv`。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.3.0)
+只运行命令行时可直接下载 `stationresp.cjs`。下载页同时提供三分量示例和分段校准的 CSV。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.4.0)
 
 ```sh
 git clone https://github.com/kent131452777/stationresp.git
@@ -26,6 +26,8 @@ node bin/stationresp.cjs correct-zne tests/reference/zne/anmo.xml --input tests/
 
 ## 校准一条垂直记录
 
+使用 `correct-mseed` 处理一个通道的一段连续记录。批量档案可使用下文的 `correct-archive`。
+
 下面的例子使用美国新墨西哥州 Albuquerque 台站在 2010 年 2 月 27 日记录的五分钟垂直分量。仓库附有台站配置、原始 miniSEED 档案和独立计算的地面速度。用一条命令即可将 15 条原始记录校准为一段速度波形。
 
 ```sh
@@ -39,6 +41,21 @@ node bin/stationresp.cjs correct-mseed tests/reference/anmo.xml --input tests/re
 ```sh
 node bin/stationresp.cjs correct-mseed tests/reference/anmo.xml --input tests/reference/anmo.mseed --id IU.ANMO.00.BHZ --from 2010-02-27T06:32:00Z --until 2010-02-27T06:32:10Z --band 0.02,0.04,4,8 -o event.csv
 ```
+
+## 批量处理有缺测的台站记录
+
+台站中断记录、仪器更换或多个通道混在同一个文件中时，使用 `correct-archive`。程序按原始通道和 UTC 整理记录，在缺测、采样率变化、响应配置交接处分段，每段独立去均值、加窗和校准。CSV 带有 `source_id,segment,time_utc,velocity_m_s`，段号从 1 开始，便于按段绘图和统计。也可以用 `--id` 选取一个通道。
+
+下面的示例把 EarthScope 的 ANMO、COLA 两座台站的原始记录混排，并各移除第 8 条记录，复现两次断测。Python 只用于准备示例文件，日常处理已有档案直接运行第二条命令。
+
+```sh
+python tests/archive_reference.py --write-example recordings
+node bin/stationresp.cjs correct-archive recordings/stations.xml --input recordings/recordings.mseed --band 0.02,0.04,4,8 -o calibrated.csv
+```
+
+两处缺口分别长 20.45 秒、20.55 秒。输出保留全部 **11,180 个有效样点**，分为四段，段内每个 UTC 和速度值均与 libmseed、NumPy 和 seismic-response 的独立计算比对。单条记录内部发生配置交接时，也会在对应采样位置切开。重叠数据、配置缺失、冲突或无法校准的段会报告具体问题，已有输出文件保留原内容。[原始输入、分段结果与复现步骤](tests/reference/archive/)
+
+![ANMO 与 COLA 的独立分段校准。两座台站各有一条原始记录被移除，灰色区域标出复现的缺测区间。](docs/archive-gaps.png)
 
 ## 查台站、算响应、查差异
 
@@ -56,7 +73,7 @@ node bin/stationresp.cjs check tests/reference/cola.xml --id IU.COLA.00.BHZ --ti
 
 查看所有参数可运行 `node bin/stationresp.cjs --help`。CSV 默认发往标准输出，`-o 文件名` 可直接保存。命令参数和 CSV 格式详见[响应与数据约定](docs/response.md)。
 
-三个校准命令默认输入为数字计数。若文件里的数值已经是伏特，且 StationXML 声明末级输出为伏特，使用 `--input-unit V`。输出地面速度仍使用 `--unit velocity`。程序会核对响应链两端的单位，以及各级抽取后与通道声明的采样率。
+校准命令默认输入为数字计数。若文件里的数值已经是伏特，且 StationXML 声明末级输出为伏特，使用 `--input-unit V`。输出地面速度仍使用 `--unit velocity`。程序会核对响应链两端的单位，以及各级抽取后与通道声明的采样率。
 
 ## 在 MoonBit 中使用
 
@@ -91,6 +108,8 @@ let velocity = @archive.calibrate(
 ).unwrap()
 ```
 
+处理多通道或带缺口的归档时，将上例的 `@archive.calibrate` 换为 `@archive.calibrate_archive`，即可得到按原始通道和 UTC 排列的 `Array[CalibratedTrace]`。省略 `source_id` 会处理窗口内所有波形来源，各段保留自己的 `source_id`、`times` 和 `values`。
+
 处理三分量时用 `parse_oriented` 读取安装方位和倾角，再把三个通道交给 `calibrate_zne`。输入顺序可任意排列，结果的 `times`、`up`、`north`、`east` 四个数组逐项对应。
 
 ```moonbit
@@ -118,6 +137,7 @@ python tests/reference_check.py
 python tests/waveform_reference.py
 python tests/mseed_reference.py
 python tests/zne_reference.py
+python tests/archive_reference.py
 python tests/install_consumer.py
 ```
 

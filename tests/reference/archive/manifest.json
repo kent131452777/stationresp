@@ -1,0 +1,75 @@
+{
+  "software": {
+    "numpy": "2.3.5",
+    "seismic-response": "0.2.0",
+    "pymseed": "1.1.0"
+  },
+  "libmseed_version": "3.6.0",
+  "cases": {
+    "continuous": {
+      "removed_record_indexes": {},
+      "segments": [
+        {
+          "source_id": "FDSN:IU_ANMO_00_B_H_Z",
+          "sample_count": 6000,
+          "from": "2010-02-27T06:30:00.019538000Z",
+          "last": "2010-02-27T06:34:59.969538000Z",
+          "counts_sha256_i32le": "35e05b627910dde0e316422d4079ed72bd4caef29e279d960499f5585c9db6e6"
+        },
+        {
+          "source_id": "FDSN:IU_COLA_00_B_H_Z",
+          "sample_count": 6000,
+          "from": "2010-02-27T06:30:00.019538000Z",
+          "last": "2010-02-27T06:34:59.969539000Z",
+          "counts_sha256_i32le": "674d365380f41e63084bf3d9fafaf8362830250757a41522af739aed76e127fd"
+        }
+      ],
+      "archive_sha256": "550592f77413f589d33b8fdc09e26a781f7aad965f6599dccd7efade3e142cb9",
+      "file": "continuous.bin.gz",
+      "sha256_uncompressed": "52e10664a0290e79cb32e9d0975530176f602726c65335299247d9883f221b15"
+    },
+    "missing-records": {
+      "removed_record_indexes": {
+        "anmo": [
+          7
+        ],
+        "cola": [
+          7
+        ]
+      },
+      "segments": [
+        {
+          "source_id": "FDSN:IU_ANMO_00_B_H_Z",
+          "sample_count": 2836,
+          "from": "2010-02-27T06:30:00.019538000Z",
+          "last": "2010-02-27T06:32:21.769538000Z",
+          "counts_sha256_i32le": "815f0d548d0f2b408a65908a2f6ab5d578bf8f0291f0388fd465433611c65ec1"
+        },
+        {
+          "source_id": "FDSN:IU_ANMO_00_B_H_Z",
+          "sample_count": 2755,
+          "from": "2010-02-27T06:32:42.269538000Z",
+          "last": "2010-02-27T06:34:59.969538000Z",
+          "counts_sha256_i32le": "9e73cc81b3b12909a884aba05663cbedd896dc3912322ac7b473bb69c532bd30"
+        },
+        {
+          "source_id": "FDSN:IU_COLA_00_B_H_Z",
+          "sample_count": 2537,
+          "from": "2010-02-27T06:30:00.019538000Z",
+          "last": "2010-02-27T06:32:06.819538000Z",
+          "counts_sha256_i32le": "3d1193b0af6c208cc097ddccc356e21c14e3bf00e92af520d72f51bb02eb9261"
+        },
+        {
+          "source_id": "FDSN:IU_COLA_00_B_H_Z",
+          "sample_count": 3052,
+          "from": "2010-02-27T06:32:27.419538000Z",
+          "last": "2010-02-27T06:34:59.969539000Z",
+          "counts_sha256_i32le": "4a8c9432284b001bb57e4e09308296eb608b3183f6470e6eaea5d9798707757c"
+        }
+      ],
+      "archive_sha256": "dbb7f5b117475f85e925c181affff05e92f548fc11e3e59dc7a755905043fb45",
+      "file": "missing-records.bin.gz",
+      "sha256_uncompressed": "9b166d9150302d8109128c359a46c7463548b5187b30948b5a9364ddf095315b"
+    }
+  }
+}

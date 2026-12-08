@@ -50,6 +50,15 @@ def write_archive_example(package, consumer, name):
   println(trace.values.length())
   println(trace.times[0])
   println(trace.times[trace.times.length() - 1])
+  let split = @archive.calibrate_archive(
+    inventory, record,
+    {{ low_stop: 0.0, low_pass: 0.5, high_pass: 4.0, high_stop: 8.0 }},
+    until="2010-02-27T06:30:01Z",
+  ).unwrap()
+  assert_eq(split.length(), 1)
+  assert_eq(split[0].times, trace.times)
+  assert_eq(split[0].values, trace.values)
+  println("batch API agrees sample for sample")
 }}
 """
     (example / "main.mbt").write_text(program, encoding="utf-8")
@@ -148,7 +157,7 @@ def main():
             print(f"PASS {name}@{version} in an independent {target} consumer: H = 1 - i")
             output = run([moon, "run", "archive", "--target", target, "--frozen", "--deny-warn"], consumer)
             expected = ["FDSN:IU_ANMO_00_B_H_Z", "20", "2010-02-27T06:30:00.019538000Z",
-                        "2010-02-27T06:30:00.969538000Z"]
+                        "2010-02-27T06:30:00.969538000Z", "batch API agrees sample for sample"]
             if output.splitlines() != expected:
                 raise ValueError(f"unexpected archive consumer output on {target}: {output!r}")
             print(f"PASS {name}/mseed on {target}: selected 20 timestamped samples from the ANMO archive")

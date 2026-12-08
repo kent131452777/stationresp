@@ -32,6 +32,7 @@ test('the distributed command advertises the release version and archive input',
   assert.ok(help.stdout.includes('StationResp ' + version));
   assert.match(help.stdout, /correct-mseed/);
   assert.match(help.stdout, /correct-zne/);
+  assert.match(help.stdout, /correct-archive/);
   assert.match(help.stdout, /--channels/);
 });
 
@@ -47,6 +48,48 @@ const zneWindow = [
   '--band',
   '0.02,0.04,4,8',
 ];
+
+test('correct-archive numbers independently calibrated segments and preserves UTC and SI units', () => {
+  const raw = readFileSync(path.join(__dirname, 'reference', 'anmo.mseed'));
+  // Keep original EarthScope records 0 and 2, with record 1 deliberately absent.
+  const pieces = [raw.subarray(0, 512), raw.subarray(1024, 1536)];
+  for (const quantity of ['velocity', 'displacement', 'acceleration']) {
+    const args = ['--input', '-', '--band', '0.02,0.04,4,8', '--unit', quantity];
+    const batch = run(['correct-archive', xml, ...args], Buffer.concat([...pieces].reverse()));
+    assert.equal(batch.status, 0, batch.stderr);
+    const [header, ...rows] = batch.stdout.trimEnd().split(/\r?\n/);
+    const expected = [];
+    for (const [i, piece] of pieces.entries()) {
+      const scalar = run(['correct-mseed', xml, ...args], piece);
+      assert.equal(scalar.status, 0, scalar.stderr);
+      const [scalarHeader, ...scalarRows] = scalar.stdout.trimEnd().split(/\r?\n/);
+      assert.equal(header, scalarHeader.replace('source_id,', 'source_id,segment,'));
+      expected.push(...scalarRows.map(row => row.replace(',', ',' + (i + 1) + ',')));
+    }
+    assert.deepEqual(rows, expected);
+  }
+});
+
+test('correct-archive leaves output intact when a later selected source cannot be calibrated', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'stationresp-archive-'));
+  try {
+    const output = path.join(directory, 'ground.csv');
+    writeFileSync(output, 'previous result\n');
+    const raw = Buffer.concat(['anmo', 'cola'].map(name =>
+      readFileSync(path.join(__dirname, 'reference', name + '.mseed'))));
+    const args = ['correct-archive', xml, '--input', '-', '--band', '0.02,0.04,4,8', '-o', output];
+    const result = run(args, raw);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /COLA.*epoch|epoch.*COLA/);
+    assert.equal(result.stdout, '');
+    assert.equal(readFileSync(output, 'utf8'), 'previous result\n');
+    const selected = run([...args, '--id', id], raw);
+    assert.equal(selected.status, 0, selected.stderr);
+    assert.equal(readFileSync(output, 'utf8').trimEnd().split(/\r?\n/).length, 6001);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 test('correct-zne accepts binary stdin and returns each SI quantity on the same 40 timestamps', () => {
   const raw = readFileSync(zneSeed);

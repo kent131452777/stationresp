@@ -15,6 +15,7 @@ Usage: stationresp COMMAND STATION.xml [options]
   correct-spectrum  Convert complex counts to a ground-motion spectrum
   correct-wave      Remove instrument response from a timestamped count series
   correct-mseed     Calibrate a channel directly from a miniSEED 2 or 3 archive
+  correct-archive   Calibrate all sources, splitting at gaps and response changes
   correct-zne       Calibrate three sensor axes to geographic up, north and east
 
 Selection: --id NET.STA.LOC.CHA (or FDSN source ID), --time ISO-8601
@@ -27,6 +28,7 @@ Waveform:  --band F1,F2,F3,F4 in Hz, optional --taper 0.05 (fraction per end).
            Calibrate one continuous channel per selection.
 Archive:   --id NET.STA.LOC.CHA or full source ID, --from ISO-8601 (inclusive),
            --until ISO-8601 (exclusive). Both time limits are optional.
+           correct-archive numbers independent segments by source ID and UTC.
 ZNE:       --channels ID1,ID2,ID3 from the same station and location, in any order.
            Uses their overlapping samples. Choose displacement, velocity or acceleration.
 Output:    -o, --output FILE (default stdout). STATION.xml may also be -.
@@ -41,6 +43,7 @@ const optionsByCommand = {
   'correct-spectrum': ['id', 'time', 'input', 'unit', 'input-unit'],
   'correct-wave': ['input', 'unit', 'input-unit', 'band', 'taper'],
   'correct-mseed': ['input', 'unit', 'input-unit', 'band', 'taper', 'id', 'from', 'until'],
+  'correct-archive': ['input', 'unit', 'input-unit', 'band', 'taper', 'id', 'from', 'until'],
   'correct-zne': ['input', 'unit', 'input-unit', 'band', 'taper', 'channels', 'from', 'until'],
 };
 const decimal = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$/;
@@ -191,15 +194,17 @@ function publish(file, text, inputs) {
     }
   }
 }
-function waveTable(source, times, values, unit) {
-  const column = {
+function waveColumn(unit) {
+  return {
     velocity: 'velocity_m_s',
     displacement: 'displacement_m',
     acceleration: 'acceleration_m_s2',
     native: 'native_value',
   }[unit];
+}
+function waveTable(source, times, values, unit) {
   return csv([
-    ['source_id', 'time_utc', column],
+    ['source_id', 'time_utc', waveColumn(unit)],
     ...times.map((time, i) => [source, time, values[i]]),
   ]);
 }
@@ -209,7 +214,7 @@ function calibratedWave(cmd, opts, core, xml, unit) {
   const band = Float64Array.from(numbers(required(opts, 'band'), 'band corner'));
   const taper = opts.has('taper') ? number(opts.get('taper'), 'taper fraction') : 0.05;
   const recordedUnit = opts.get('input-unit') ?? 'counts';
-  if (cmd === 'correct-mseed' || cmd === 'correct-zne') {
+  if (cmd === 'correct-mseed' || cmd === 'correct-archive' || cmd === 'correct-zne') {
     for (const key of ['id', 'from', 'until']) {
       if (opts.has(key) && !opts.get(key).trim()) throw Error('empty value for --' + key);
     }
@@ -238,7 +243,8 @@ function calibratedWave(cmd, opts, core, xml, unit) {
         ...trace.times.map((time, i) => [time, trace.up[i], trace.north[i], trace.east[i]]),
       ]);
     }
-    const trace = core.correctMseed(
+    const correct = cmd === 'correct-archive' ? core.correctArchive : core.correctMseed;
+    const trace = correct(
       xml,
       readBytes(input),
       band,
@@ -249,6 +255,14 @@ function calibratedWave(cmd, opts, core, xml, unit) {
       until,
       recordedUnit,
     );
+    if (cmd === 'correct-archive') {
+      const rows = [['source_id', 'segment', 'time_utc', waveColumn(unit)]];
+      for (const [index, segment] of trace.entries()) {
+        for (let i = 0; i < segment.times.length; i++)
+          rows.push([segment.source, index + 1, segment.times[i], segment.values[i]]);
+      }
+      return csv(rows);
+    }
     return waveTable(trace.source, trace.times, trace.values, unit);
   }
   const rows = table(readText(input), ['source_id', 'time_utc', 'value']);
@@ -356,7 +370,7 @@ function main(argv, core, version) {
     ];
     result = csv([columns, ...checked.map((row) => columns.map((k) => row[k]))]);
     if (checked.some((r) => !r.passed)) process.exitCode = 2;
-  } else if (cmd === 'correct-wave' || cmd === 'correct-mseed' || cmd === 'correct-zne') {
+  } else if (['correct-wave', 'correct-mseed', 'correct-archive', 'correct-zne'].includes(cmd)) {
     result = calibratedWave(cmd, opts, core, xml, unit);
   } else {
     let fsamples, values;
