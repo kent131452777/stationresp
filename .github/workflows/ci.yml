@@ -43,4 +43,5 @@ jobs:
       - run: python tests/mseed_reference.py
       - run: python tests/zne_reference.py
       - run: python tests/archive_reference.py
+      - run: python tests/sac_reference.py
       - run: python tests/install_consumer.py

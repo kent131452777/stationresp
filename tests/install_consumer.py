@@ -29,7 +29,7 @@ def write_archive_example(package, consumer, name):
     example = consumer / "archive"
     example.mkdir()
     (example / "moon.pkg").write_text(
-        f'import {{ "{name}" @station, "{name}/mseed" @archive, }}\npkgtype(kind: "executable")\n',
+        f'import {{ "{name}" @station, "{name}/mseed" @archive, "{name}/sac", }}\npkgtype(kind: "executable")\n',
         encoding="utf-8",
     )
     fixtures = package / "tests" / "reference"
@@ -59,6 +59,19 @@ def write_archive_example(package, consumer, name):
   assert_eq(split[0].times, trace.times)
   assert_eq(split[0].values, trace.values)
   println("batch API agrees sample for sample")
+  let sacs = @archive.calibrate_sac(@station.parse_oriented(xml).unwrap(), record,
+    {{ low_stop: 0.0, low_pass: 0.5, high_pass: 4.0, high_stop: 8.0 }},
+    until="2010-02-27T06:30:01Z",
+  ).unwrap()
+  let encoded = @sac.encode(
+    {{ network: "IU", station: "ANMO", location: "00", channel: "BHZ", sample_rate: 20.0,
+       azimuth: Some(0.0), dip: Some(-90.0) }}, trace.times, trace.values, Velocity,
+  ).unwrap()
+  assert_eq(sacs.length(), 1)
+  assert_eq(sacs[0].data, encoded.data)
+  assert_eq(sacs[0].data.unsafe_read_uint32_le(76 * 4), 6U)
+  assert_eq(sacs[0].data.length(), 712)
+  println("SAC library and archive export agree")
 }}
 """
     (example / "main.mbt").write_text(program, encoding="utf-8")
@@ -157,7 +170,8 @@ def main():
             print(f"PASS {name}@{version} in an independent {target} consumer: H = 1 - i")
             output = run([moon, "run", "archive", "--target", target, "--frozen", "--deny-warn"], consumer)
             expected = ["FDSN:IU_ANMO_00_B_H_Z", "20", "2010-02-27T06:30:00.019538000Z",
-                        "2010-02-27T06:30:00.969538000Z", "batch API agrees sample for sample"]
+                        "2010-02-27T06:30:00.969538000Z", "batch API agrees sample for sample",
+                        "SAC library and archive export agree"]
             if output.splitlines() != expected:
                 raise ValueError(f"unexpected archive consumer output on {target}: {output!r}")
             print(f"PASS {name}/mseed on {target}: selected 20 timestamped samples from the ANMO archive")

@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { mkdtempSync, writeFileSync, readFileSync, rmSync } = require('node:fs');
+const { mkdtempSync, writeFileSync, readFileSync, rmSync, readdirSync, mkdirSync, existsSync, symlinkSync, rmdirSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const home = path.resolve(__dirname, '..');
@@ -48,6 +48,108 @@ const zneWindow = [
   '--band',
   '0.02,0.04,4,8',
 ];
+
+test('SAC export writes a new directory with physical samples, geographic axes and a manifest', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'stationresp-sac-'));
+  try {
+    const output = path.join(dir, '地震波');
+    const args = ['correct-zne', zneXml, '--input', zneSeed, '--channels', zneIds, ...zneWindow];
+    const result = run([...args, '--format', 'sac', '-o', output]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, '');
+    const manifest = JSON.parse(readFileSync(path.join(output, 'manifest.json'), 'utf8'));
+    assert.equal(manifest.unit, 'nm/s');
+    assert.deepEqual(manifest.processing.channels, zneIds.split(','));
+    assert.deepEqual(manifest.files.map(f => f.channel), ['IU.ANMO.00.Z', 'IU.ANMO.00.N', 'IU.ANMO.00.E']);
+    const csv = run(args);
+    assert.equal(csv.status, 0, csv.stderr);
+    const rows = csv.stdout.trim().split(/\r?\n/).slice(1).map(l => l.split(','));
+    for (const [i, entry] of manifest.files.entries()) {
+      const data = readFileSync(path.join(output, entry.file));
+      assert.equal(data.length, 632 + rows.length * 4);
+      assert.equal(data.readInt32LE(76 * 4), 6);
+      assert.equal(data.readInt32LE(86 * 4), 7);
+      assert.equal(data.readFloatLE(57 * 4), i === 2 ? 90 : 0);
+      assert.equal(data.readFloatLE(58 * 4), i === 0 ? 0 : 90);
+      assert.equal(entry.first_time, rows[0][0]);
+      assert.ok(entry.max_time_error_seconds < 0.000002);
+      for (const [j, row] of rows.entries()) assert.equal(data.readFloatLE(632 + 4 * j), Math.fround(Number(row[i + 1]) * 1e9));
+    }
+    const previous = readFileSync(path.join(output, 'manifest.json'));
+    const again = run([...args, '--format', 'sac', '-o', output]);
+    assert.equal(again.status, 1);
+    assert.match(again.stderr, /already exists/);
+    assert.deepEqual(readFileSync(path.join(output, 'manifest.json')), previous);
+    assert.deepEqual(readdirSync(dir), ['地震波']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('SAC errors leave no partial outputs and never reuse an existing destination', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'stationresp-sac-fail-'));
+  try {
+    const output = path.join(dir, 'result');
+    const args = ['correct-mseed', xml, '--input', path.join(__dirname, 'reference/anmo.mseed'), '--band', '0.02,0.04,4,8'];
+    for (const [flags, message] of [
+      [['--format', 'sac'], /output|directory/i],
+      [['--format', 'sac', '-o', '-'], /output|directory/i],
+      [['--format', 'xyz', '-o', output], /format/i],
+      [['--format', 'sac', '--unit', 'native', '-o', output], /motion|requires/i],
+    ]) {
+      const result = run([...args, ...flags]);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, message);
+      assert.equal(result.stdout, '');
+      assert.deepEqual(readdirSync(dir), []);
+    }
+    const mixed = Buffer.concat(['anmo', 'cola'].map(n => readFileSync(path.join(__dirname, 'reference', n + '.mseed'))));
+    const invalid = run(['correct-archive', xml, '--input', '-', '--band', '0.02,0.04,4,8', '--format', 'sac', '-o', output], mixed);
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stderr, /COLA.*epoch|epoch.*COLA/);
+    assert.deepEqual(readdirSync(dir), []);
+    mkdirSync(output);
+    const existing = run([...args, '--format', 'sac', '-o', output]);
+    assert.equal(existing.status, 1);
+    assert.match(existing.stderr, /already exists/);
+    assert.deepEqual(readdirSync(output), []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('SAC output respects filesystem case aliases, dangling links and active exporter locks', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'stationresp-sac-paths-'));
+  try {
+    const args = ['correct-mseed', xml, '--input', path.join(__dirname, 'reference/anmo.mseed'), '--band', '0.02,0.04,4,8', '--format', 'sac'];
+    const original = path.join(dir, 'Existing');
+    mkdirSync(original);
+    writeFileSync(path.join(original, 'keep.txt'), 'previous result');
+    const alias = path.join(dir, 'EXISTING');
+    if (existsSync(alias)) {
+      const result = run([...args, '-o', alias]);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /already exists/);
+    } else {
+      const result = run([...args, '-o', alias]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(existsSync(path.join(alias, 'manifest.json')));
+    }
+    assert.equal(readFileSync(path.join(original, 'keep.txt'), 'utf8'), 'previous result');
+    const linked = path.join(dir, 'dangling');
+    const target = path.join(dir, 'missing-target');
+    mkdirSync(target);
+    symlinkSync(target, linked, process.platform === 'win32' ? 'junction' : 'dir');
+    rmdirSync(target);
+    const dangling = run([...args, '-o', linked]);
+    assert.equal(dangling.status, 1);
+    assert.match(dangling.stderr, /already exists/);
+    assert.equal(existsSync(path.join(dir, 'missing-target')), false);
+    const locked = path.join(dir, 'locked');
+    writeFileSync(locked + '.stationresp.lock', 'another export');
+    const collision = run([...args, '-o', locked]);
+    assert.equal(collision.status, 1);
+    assert.equal(existsSync(locked), false);
+    assert.equal(readFileSync(locked + '.stationresp.lock', 'utf8'), 'another export');
+    assert.ok(!readdirSync(dir).some(name => name.startsWith('.stationresp-')));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 
 test('correct-archive numbers independently calibrated segments and preserves UTC and SI units', () => {
   const raw = readFileSync(path.join(__dirname, 'reference', 'anmo.mseed'));

@@ -4,7 +4,7 @@ StationResp 把地震仪记录的数字计数换算成地面运动。给它一�
 
 项目提供 MoonBit 库和单文件命令行。命令行已包含同一份 MoonBit 计算核心，使用 Node.js 22 或更高版本即可离线运行。
 
-只运行命令行时可直接下载 `stationresp.cjs`。下载页同时提供三分量示例和分段校准的 CSV。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.4.0)
+只运行命令行时可直接下载 `stationresp.cjs`。下载页同时提供三分量示例、分段校准 CSV 和可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.5.0)
 
 ```sh
 git clone https://github.com/kent131452777/stationresp.git
@@ -56,6 +56,27 @@ node bin/stationresp.cjs correct-archive recordings/stations.xml --input recordi
 两处缺口分别长 20.45 秒、20.55 秒。输出保留全部 **11,180 个有效样点**，分为四段，段内每个 UTC 和速度值均与 libmseed、NumPy 和 seismic-response 的独立计算比对。单条记录内部发生配置交接时，也会在对应采样位置切开。重叠数据、配置缺失、冲突或无法校准的段会报告具体问题，已有输出文件保留原内容。[原始输入、分段结果与复现步骤](tests/reference/archive/)
 
 ![ANMO 与 COLA 的独立分段校准。两座台站各有一条原始记录被移除，灰色区域标出复现的缺测区间。](docs/archive-gaps.png)
+
+## 将校准波形交给 ObsPy 分析
+
+在 `correct-mseed`、`correct-archive` 或 `correct-zne` 后加上 `--format sac -o 新目录`，即可直接输出 SAC 波形。每个连续段有独立文件，三分量输出 `Z`、`N`、`E`，分别表示向上、真北和正东。文件附有台网、台站、位置码、UTC 与朝向，目录内的 `manifest.json` 记录频带、渐变比例、原始时间边界及导出时间误差。
+
+```sh
+node bin/stationresp.cjs correct-zne tests/reference/zne/anmo.xml --input tests/reference/zne/anmo.mseed --channels IU.ANMO.00.BH1,IU.ANMO.00.BH2,IU.ANMO.00.BHZ --from 2010-02-27T06:52:00Z --until 2010-02-27T06:55:00Z --band 0.02,0.04,4,8 --format sac -o maule-sac
+```
+
+在已安装 ObsPy 的 Python 环境中可直接读取并继续滤波、绘图或分析。
+
+```python
+from obspy import read
+stream = read("maule-sac/*.sac")
+print(stream)
+# SAC 速度数值单位为 nm/s，转换为 m/s 后继续分析。
+for trace in stream:
+    trace.data = trace.data.astype("float64") * 1e-9
+```
+
+SAC v6 使用单精度波形与时间间隔，按格式约定输出 **nm、nm/s、nm/s²**，单位同时写入头段和清单。CSV 保留双精度 SI 数值与逐点 UTC。真实 ANMO、COLA 和 Maule 记录生成的 24 个 SAC 文件已由 ObsPy 1.5.2 读回，83,940 个样点均与转换后的校准结果一致，最大时钟差为 4.47 微秒。[SAC 导出约定与复验](docs/sac.md)
 
 ## 查台站、算响应、查差异
 
@@ -138,6 +159,7 @@ python tests/waveform_reference.py
 python tests/mseed_reference.py
 python tests/zne_reference.py
 python tests/archive_reference.py
+python tests/sac_reference.py
 python tests/install_consumer.py
 ```
 

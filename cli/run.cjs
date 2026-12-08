@@ -32,6 +32,9 @@ Archive:   --id NET.STA.LOC.CHA or full source ID, --from ISO-8601 (inclusive),
 ZNE:       --channels ID1,ID2,ID3 from the same station and location, in any order.
            Uses their overlapping samples. Choose displacement, velocity or acceleration.
 Output:    -o, --output FILE (default stdout). STATION.xml may also be -.
+SAC:       correct-mseed, correct-archive and correct-zne accept --format sac
+           with -o NEW_DIRECTORY. Default --format csv writes SI values.
+           SAC v6 stores nm, nm/s or nm/s^2 and includes a processing manifest.
 `;
 }
 
@@ -42,9 +45,9 @@ const optionsByCommand = {
   check: ['id', 'time', 'input', 'unit', 'rtol', 'atol', 'phase-tol'],
   'correct-spectrum': ['id', 'time', 'input', 'unit', 'input-unit'],
   'correct-wave': ['input', 'unit', 'input-unit', 'band', 'taper'],
-  'correct-mseed': ['input', 'unit', 'input-unit', 'band', 'taper', 'id', 'from', 'until'],
-  'correct-archive': ['input', 'unit', 'input-unit', 'band', 'taper', 'id', 'from', 'until'],
-  'correct-zne': ['input', 'unit', 'input-unit', 'band', 'taper', 'channels', 'from', 'until'],
+  'correct-mseed': ['input', 'unit', 'input-unit', 'band', 'taper', 'id', 'from', 'until', 'format'],
+  'correct-archive': ['input', 'unit', 'input-unit', 'band', 'taper', 'id', 'from', 'until', 'format'],
+  'correct-zne': ['input', 'unit', 'input-unit', 'band', 'taper', 'channels', 'from', 'until', 'format'],
 };
 const decimal = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$/;
 function number(value, label) {
@@ -202,6 +205,56 @@ function waveColumn(unit) {
     native: 'native_value',
   }[unit];
 }
+function requireNewDirectory(file) {
+  if (!file || file === '-' || !file.trim()) throw Error('SAC output needs -o NEW_DIRECTORY');
+  try {
+    fs.lstatSync(file);
+  } catch (err) {
+    if (err.code === 'ENOENT') return;
+    throw err;
+  }
+  throw Error('SAC output already exists: ' + file);
+}
+function publishSac(file, files, cmd, opts, version) {
+  const destination = path.resolve(file);
+  const lock = destination + '.stationresp.lock';
+  // Cooperating exporters serialize the final existence check and rename.
+  const descriptor = fs.openSync(lock, 'wx');
+  let temp;
+  try {
+    requireNewDirectory(destination);
+    temp = fs.mkdtempSync(path.join(path.dirname(destination), '.stationresp-'));
+    const entries = files.map(({ data, ...entry }, i) => {
+      const id = encodeURIComponent(entry.channel).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+      const name = String(i + 1).padStart(6, '0') + '-' + id + '.sac';
+      fs.writeFileSync(path.join(temp, name), data, { flag: 'wx' });
+      return { file: name, ...entry };
+    });
+    const motion = opts.get('unit') ?? 'velocity';
+    const manifest = {
+      stationresp_version: version,
+      format: 'SAC', nvhdr: 6, byte_order: 'little-endian', sample_type: 'float32',
+      motion, unit: { displacement: 'nm', velocity: 'nm/s', acceleration: 'nm/s^2' }[motion],
+      processing: {
+        command: cmd,
+        band_hz: numbers(opts.get('band'), 'band corner'),
+        taper_fraction: number(opts.get('taper') ?? '0.05', 'taper fraction'),
+        input_unit: opts.get('input-unit') ?? 'counts',
+        source: opts.get('id') ?? null,
+        channels: opts.has('channels') ? opts.get('channels').split(',').map(s => s.trim()) : null,
+        from: opts.get('from') ?? null, until: opts.get('until') ?? null,
+      },
+      files: entries,
+    };
+    fs.writeFileSync(path.join(temp, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' });
+    requireNewDirectory(destination);
+    fs.renameSync(temp, destination);
+    temp = undefined;
+  } finally {
+    try { if (temp) fs.rmSync(temp, { recursive: true, force: true }); }
+    finally { fs.closeSync(descriptor); fs.unlinkSync(lock); }
+  }
+}
 function waveTable(source, times, values, unit) {
   return csv([
     ['source_id', 'time_utc', waveColumn(unit)],
@@ -220,13 +273,14 @@ function calibratedWave(cmd, opts, core, xml, unit) {
     }
     const from = opts.get('from') ?? '';
     const until = opts.get('until') ?? '';
+    const sac = opts.get('format') === 'sac';
     if (cmd === 'correct-zne') {
       const ids = required(opts, 'channels')
         .split(',')
         .map((id) => id.trim());
       if (ids.length !== 3 || ids.some((id) => !id))
         throw Error('--channels requires three nonempty channel IDs');
-      const trace = core.correctZne(
+      const trace = (sac ? core.correctZneSac : core.correctZne)(
         xml,
         readBytes(input),
         ids,
@@ -237,13 +291,14 @@ function calibratedWave(cmd, opts, core, xml, unit) {
         until,
         recordedUnit,
       );
+      if (sac) return trace;
       const suffix = { displacement: 'm', velocity: 'm_s', acceleration: 'm_s2' }[unit];
       return csv([
         ['time_utc', 'up_' + suffix, 'north_' + suffix, 'east_' + suffix],
         ...trace.times.map((time, i) => [time, trace.up[i], trace.north[i], trace.east[i]]),
       ]);
     }
-    const correct = cmd === 'correct-archive' ? core.correctArchive : core.correctMseed;
+    const correct = sac ? core.correctSac : cmd === 'correct-archive' ? core.correctArchive : core.correctMseed;
     const trace = correct(
       xml,
       readBytes(input),
@@ -254,7 +309,9 @@ function calibratedWave(cmd, opts, core, xml, unit) {
       from,
       until,
       recordedUnit,
+      cmd === 'correct-archive',
     );
+    if (sac) return trace;
     if (cmd === 'correct-archive') {
       const rows = [['source_id', 'segment', 'time_utc', waveColumn(unit)]];
       for (const [index, segment] of trace.entries()) {
@@ -295,6 +352,9 @@ function main(argv, core, version) {
   }
   const [cmd, file, ...args] = argv;
   const opts = parseOptions(cmd, args);
+  const format = opts.get('format') ?? 'csv';
+  if (!['csv', 'sac'].includes(format)) throw Error('unknown waveform format ' + format);
+  if (format === 'sac') requireNewDirectory(opts.get('output'));
   if (!file) throw Error('supply a StationXML file or - for stdin');
   if (file === '-' && opts.get('input') === '-') throw Error('only one input can be stdin');
   const xml = readText(file);
@@ -409,6 +469,7 @@ function main(argv, core, version) {
       }),
     ]);
   }
-  publish(opts.get('output'), result, [file, opts.get('input')]);
+  if (format === 'sac') publishSac(opts.get('output'), result, cmd, opts, version);
+  else publish(opts.get('output'), result, [file, opts.get('input')]);
 }
 module.exports = main;

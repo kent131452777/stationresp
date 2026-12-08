@@ -8,11 +8,15 @@ pub fn correct_archive(String, Bytes, FixedArray[Double], String, Double, String
 
 pub fn correct_mseed(String, Bytes, FixedArray[Double], String, Double, String, String, String, String) -> JsTrace
 
+pub fn correct_sac(String, Bytes, FixedArray[Double], String, Double, String, String, String, String, Bool) -> FixedArray[JsSacFile]
+
 pub fn correct_spectrum(String, String, String, FixedArray[Double], FixedArray[Double], String, String) -> FixedArray[Double]
 
 pub fn correct_wave(String, String, String, FixedArray[Double], FixedArray[Double], String, Double, String) -> FixedArray[Double]
 
 pub fn correct_zne(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String) -> JsZneTrace
+
+pub fn correct_zne_sac(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String) -> FixedArray[JsSacFile]
 
 pub fn describe(String, String, String) -> String
 
@@ -23,6 +27,9 @@ pub fn inventory(String) -> String
 // Errors
 
 // Types and methods
+#external
+pub type JsSacFile
+
 #external
 pub type JsTrace
 

@@ -1,0 +1,42 @@
+# SAC 波形导出
+
+SAC 文件让去响应后的波形直接进入地震分析软件。`correct-mseed` 导出一条连续通道，`correct-archive` 把各通道和各连续段分别导出，`correct-zne` 导出向上、真北、正东三条地理分量。使用 `--format sac -o 新目录`，原有 CSV 用法仍然默认适用。
+
+```sh
+python tests/archive_reference.py --write-example recordings
+node bin/stationresp.cjs correct-archive recordings/stations.xml --input recordings/recordings.mseed --band 0.02,0.04,4,8 --format sac -o calibrated-sac
+```
+
+这个缺测案例生成四个 `.sac` 文件和 `manifest.json`。文件名由唯一顺序号和经过转义的点分通道名组成，依次按原始源标识及起始 UTC 排列。清单列出每个文件的原始来源、样点数、实际采样率、原始首末 UTC 和最大时间偏差，并保存本次命令的频带、渐变比例、单位和选择范围。全部文件在临时目录内写完后再提交输出目录，已存在的目标会报错。
+
+## 数值和头段
+
+输出采用小端 SAC v6，`IFTYPE=ITIME`、`LEVEN=true`，波形为 IEEE binary32。SAC 的 `IDISP`、`IVEL`、`IACC` 分别对应纳米、纳米每秒、纳米每二次方秒，输入 SI 值乘以 10⁹ 后舍入为单精度。`IDEP`、`KUSER0` 与清单中的 `unit` 一起标明物理量。导出数据的最小值、最大值和均值写入 `DEPMIN`、`DEPMAX`、`DEPMEN`。[SAC 文件格式与头段定义](https://ds.iris.edu/files/sac-manual/manual/file_format.html)
+
+单通道和分段导出沿用 StationXML 的台网、台站、位置及通道名。已提供的方位角写入 `CMPAZ`，倾角加 90° 后写入从向上方向量起的 `CMPINC`。三分量文件的通道名为 `Z`、`N`、`E`，其方位角/入射角分别是 0°/0°、0°/90°、90°/90°。它们共用按点分通道名排序第一支输入轴的参考时钟，与 CSV 三分量一致。未采集的台站坐标、事件位置和拾取时刻保留 SAC 未定义值。
+
+SAC 头段标识最多容纳八个可打印 ASCII 字符。空位置码可以正常导出，过长或无法表示的标识会报告错误。非物理量 `native`、数值转为 binary32 后发生无穷或非零值下溢至零时，导出失败。
+
+## 时间精度
+
+头段的年、序日及毫秒参考时刻取自首样点，毫秒以下余量保存在 `B`。`DELTA` 使用实际校准频率的倒数，`E` 表示最后样点相对参考时刻的偏移。SAC v6 的单一时钟不能逐条保存原始 miniSEED 时钟的微小抖动，因此清单报告每个文件所有样点与原 UTC 标签的最大差。若偏差超过一个采样间隔的 5%，导出失败。
+
+本次真实数据最大差为 4.469625 微秒，主要来自 20 Hz 间隔 0.05 秒写为单精度后随记录长度累积的偏差。分析需要逐点 UTC 或双精度 SI 值时使用默认 CSV。常用 SAC UTC 读取器不能表达插入闰秒，因此包含或跨越闰秒的区间使用 CSV。每次校准的缺测和配置交接仍由现有分段规则决定。
+
+## MoonBit 接口
+
+导入 `kent131452777/stationresp/mseed` 后使用 `calibrate_sac(oriented, bytes, band, split=true)` 可一次完成分段、校准和编码。省略 `split` 时要求单一连续通道。三分量使用 `calibrate_zne_sac(oriented, bytes, sources, band)`，返回顺序为 Z、N、E。`oriented` 由主包的 `parse_oriented` 得到。两者的返回值均为 `Result[Array[SacFile], String]`，文件字节由调用方保存。
+
+已有物理量数组时，可单独导入 `kent131452777/stationresp/sac`，调用 `encode(header, times, values, motion)`。`Header` 包含台网、台站、位置、通道、实际采样率，以及可选的 `azimuth` 和 `dip`。`values` 使用 SI 单位，返回的 `Encoded` 包含 `data` 和 `max_time_error_seconds`。
+
+## 真实文件读回
+
+普通离线验证只需 Python 标准库。它对 ANMO 单通道、ANMO/COLA 四个缺测段和 Maule 三分量分别生成位移、速度、加速度，逐点核对 SAC 数值、UTC、NSLC、单位、统计量和方向。校准本身另由现有的 NumPy、seismic-response、libmseed 与三轴独立参考验证。
+
+```sh
+python tests/sac_reference.py
+python -m pip install obspy==1.5.2
+python tests/sac_reference.py --obspy
+```
+
+第二次运行由 ObsPy 实际读取全部 24 个文件、83,940 个样点，同时调用其采样间隔、逻辑值、枚举与参考时刻检查。统计量另以高精度求和核对，避免近零均值在单精度累加中的消减误差。使用 `--keep 新目录` 可保留所有输出供进一步分析。
