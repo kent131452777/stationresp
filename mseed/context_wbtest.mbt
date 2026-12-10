@@ -1,4 +1,63 @@
 ///|
+test "event context retains the original nonintegral sample phase at both boundaries" {
+  let data = packet(
+    0,
+    rate=3,
+    count=18,
+    payload=Bytes::from_array([
+      1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9, 0, 10, 0, 11, 0, 12, 0,
+      13, 0, 14, 0, 15, 0, 16, 0, 17, 0, 18, 0,
+    ]),
+  )
+  let channels = [test_channel(rate=3)]
+  let band : @station.Band = {
+    low_stop: 0.0,
+    low_pass: 0.25,
+    high_pass: 1.0,
+    high_stop: 1.5,
+  }
+  for
+    (from, until, lo, hi, first, end) in [
+      (
+        "2020-01-01T00:00:01Z", "2020-01-01T00:00:02.666666667Z", "2020-01-01T00:00:00Z",
+        "2020-01-01T00:00:03.666666667Z", 3, 8,
+      ),
+      (
+        "2020-01-01T00:00:01.333333334Z", "2020-01-01T00:00:03Z", "2020-01-01T00:00:00.333333334Z",
+        "2020-01-01T00:00:04Z", 3, 7,
+      ),
+    ] {
+    let manual = calibrate(channels, data, band, from=lo, until=hi).unwrap()
+    let actual = calibrate(
+      channels,
+      data,
+      band,
+      from~,
+      until~,
+      context_seconds=1,
+    ).unwrap()
+    assert_eq(actual.times, manual.times[first:end].to_owned())
+    assert_eq(actual.values, manual.values[first:end].to_owned())
+  }
+}
+
+///|
+test "event context rounds half nanoseconds without moving the lower neighbor upward" {
+  let from = Some("2020-01-01T00:00:01Z")
+  let until = Some("2020-01-01T00:00:02Z")
+  let rejected = try {
+    ignore(EventWindow::new(from, until, 4.999999999999999e-10))
+    false
+  } catch {
+    Invalid(_) => true
+  }
+  assert_true(rejected)
+  let half = EventWindow::new(from, until, 5.0e-10)
+  assert_eq(half.from.unwrap().to_utc(), "2020-01-01T00:00:00.999999999Z")
+  assert_eq(half.until.unwrap().to_utc(), "2020-01-01T00:00:02.000000001Z")
+}
+
+///|
 test "event context calibrates the expanded record then returns the requested UTC samples" {
   let data = packet(2, fraction=123456) +
     packet(0, fraction=123456) +

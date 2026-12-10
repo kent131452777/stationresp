@@ -107,6 +107,9 @@ test('invalid or unavailable event context preserves existing output and leaves 
       [[...from, ...until, '--context', '-1'], /nonnegative/],
       [[...from, ...until, '--context', 'NaN'], /invalid/],
       [[...from, ...until, '--context', '1e300'], /nanosecond/],
+      [[...from, ...until, '--context', '1e-400'], /context/],
+      [[...from, ...until, '--context', '-1e-400'], /context/],
+      [[...from, ...until, '--context', '4.999999999999999e-10'], /nanosecond/],
       [[...from, '--context', '1'], /both from and until/],
       [[...from, ...until, '--context', '30'], /insufficient real waveform context/],
     ]) {
@@ -123,6 +126,13 @@ test('invalid or unavailable event context preserves existing output and leaves 
     const unsupported = run(['correct-archive', zneXml, '--input', zneSeed, '--band', '0.02,0.04,4,8', '--context', '30']);
     assert.equal(unsupported.status, 1);
     assert.match(unsupported.stderr, /context/);
+    const baseline = run([...base, ...from, ...until]);
+    assert.equal(baseline.status, 0, baseline.stderr);
+    for (const zero of ['0', '-0', '0e-400']) {
+      const result = run([...base, ...from, ...until, '--context', zero]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, baseline.stdout);
+    }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

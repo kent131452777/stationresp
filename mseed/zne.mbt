@@ -220,6 +220,7 @@ fn calibrated_zne(
           "selected source \{sources[i]} does not own \{trace.source_id} throughout the common window",
         )
       }
+      window.check_coverage(trace, segments)
       traces.push(trace)
     }
     traces.sort_by_key(t => @station.channel_id(t.channel))
@@ -254,9 +255,6 @@ fn calibrated_zne(
         }
       }
       check_component_clock(reference, other)
-    }
-    for trace in traces {
-      window.check_coverage(trace)
     }
     let (first, end) = window.indexes(reference.times)
     let axes = traces.map(t => orientation(inventory, t.channel))

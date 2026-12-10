@@ -62,6 +62,12 @@ function number(value, label) {
 function numbers(s, label) {
   return s.split(',').map((x) => number(x, label));
 }
+function contextSeconds(value = '0') {
+  const result = number(value, 'context seconds');
+  if (result === 0 && /[1-9]/.test(String(value).split(/[Ee]/)[0]))
+    throw Error('invalid context seconds: nonzero value underflows to zero');
+  return result;
+}
 function required(opts, key) {
   if (!opts.has(key)) throw Error('missing --' + key);
   return opts.get(key);
@@ -246,7 +252,7 @@ function publishSac(file, files, cmd, opts, version) {
         source: opts.get('id') ?? null,
         channels: opts.has('channels') ? opts.get('channels').split(',').map(s => s.trim()) : null,
         from: opts.get('from') ?? null, until: opts.get('until') ?? null,
-        context_seconds: number(opts.get('context') ?? '0', 'context seconds'),
+        context_seconds: contextSeconds(opts.get('context')),
       },
       files: entries,
     };
@@ -277,7 +283,7 @@ function calibratedWave(cmd, opts, core, xml, unit) {
     }
     const from = opts.get('from') ?? '';
     const until = opts.get('until') ?? '';
-    const context = number(opts.get('context') ?? '0', 'context seconds');
+    const context = contextSeconds(opts.get('context'));
     const sac = opts.get('format') === 'sac';
     if (cmd === 'correct-zne') {
       const ids = required(opts, 'channels')

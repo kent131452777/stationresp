@@ -1,0 +1,23 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const core = require(path.join(root, '_build/js/release/build/bridge/bridge.js'));
+
+test('exported JavaScript calibration functions retain omitted-context behavior', () => {
+  const fixture = path.join(__dirname, 'reference/zne');
+  const xml = readFileSync(path.join(fixture, 'anmo.xml'), 'utf8');
+  const raw = new Uint8Array(readFileSync(path.join(fixture, 'anmo.mseed')));
+  const band = new Float64Array([0.02, 0.04, 4, 8]);
+  const start = '2010-02-27T06:53:15Z';
+  const end = '2010-02-27T06:54:15Z';
+  const scalar = [xml, raw, band, 'velocity', 0.05, 'IU.ANMO.00.BHZ', start, end, 'counts'];
+  const zne = [xml, raw, ['IU.ANMO.00.BH1', 'IU.ANMO.00.BH2', 'IU.ANMO.00.BHZ'], band, 'velocity', 0.05, start, end, 'counts'];
+  for (const [fn, args] of [[core.correctMseed, scalar], [core.correctZne, zne],
+                           [core.correctSac, [...scalar, false]], [core.correctZneSac, zne]]) {
+    assert.deepEqual(fn(...args), fn(...args, 0));
+    assert.throws(() => fn(...args, NaN), /context/);
+  }
+});

@@ -34,6 +34,12 @@ fn optional_text(value : String) -> String? {
 }
 
 ///|
+// JavaScript callers of the previous positional signature omit this argument.
+// Preserve only undefined as the default; explicit invalid numbers still fail.
+extern "js" fn context_default(value : Double) -> Double =
+  #| value => value === undefined ? 0 : value
+
+///|
 #export_name("correctMseed")
 pub fn correct_mseed(
   xml : String,
@@ -55,7 +61,7 @@ pub fn correct_mseed(
       source_id?=optional_text(source),
       from?=optional_text(start),
       until?=optional_text(end),
-      context_seconds~,
+      context_seconds=context_default(context_seconds),
       motion=motion(unit),
       taper_fraction=taper,
       recorded_unit~,

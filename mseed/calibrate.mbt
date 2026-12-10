@@ -149,7 +149,7 @@ pub fn calibrate(
       window.until,
     )
     let trace = decode_trace(channels, streams[0].segments, recorded_unit)
-    window.check_coverage(trace)
+    window.check_coverage(trace, streams[0].segments)
     let (first, end) = window.indexes(trace.times)
     let values = trace.calibrate(band, motion, taper_fraction)
     Ok({

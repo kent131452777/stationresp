@@ -80,7 +80,7 @@ pub fn calibrate_sac(
     Ok(
       groups.map(segments => {
         let trace = decode_trace(channels, segments, recorded_unit)
-        window.check_coverage(trace)
+        window.check_coverage(trace, segments)
         let (first, end) = window.indexes(trace.times)
         let values = trace.calibrate(band, motion, taper_fraction)
         let c = trace.channel

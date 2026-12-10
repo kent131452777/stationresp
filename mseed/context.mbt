@@ -27,13 +27,14 @@ fn EventWindow::new(
       "positive event context requires both from and until with from < until",
     )
   }
-  let ns = context_seconds * 1.0e9 + 0.5
-  guard ns.is_finite() && ns >= 1.0 && ns < 9.223372036854776e18 else {
+  let ns = context_seconds * 1.0e9
+  guard ns.is_finite() && ns >= 0.5 && ns < 9.223372036854776e18 else {
     raise Invalid(
       "event context must round to a positive signed nanosecond duration",
     )
   }
-  let duration = ns.to_int64()
+  let whole = ns.to_int64()
+  let duration = if ns - whole.to_double() >= 0.5 { whole + 1L } else { whole }
   {
     from: Some(checked(start.shift_ns(-duration))),
     until: Some(checked(end.shift_ns(duration))),
@@ -46,6 +47,7 @@ fn EventWindow::new(
 fn EventWindow::check_coverage(
   self : EventWindow,
   trace : RecordedTrace,
+  segments : Array[Segment],
 ) -> Unit raise ArchiveError {
   if self.output_from is None {
     return
@@ -54,10 +56,23 @@ fn EventWindow::check_coverage(
   let hi = self.until.unwrap()
   let first = trace.times[0]
   let last = trace.times[trace.times.length() - 1]
-  let starts = first < sample_instant(lo, trace.rate, 1)
-  // An otherwise valid trace may end within one interval of year 10000.
-  // A next sample outside the calendar still covers every valid upper bound.
-  let ends = (sample_instant(last, trace.rate, 1) >= hi) catch {
+  let head = segments[0]
+  let tail = segments[segments.length() - 1]
+  // Neighbors are measured from the original record origin: adding a rounded
+  // period to an already rounded sample loses phase (for example at 3 Hz).
+  let starts = if head.first > 0 {
+    sample_instant(head.start, head.record.header.rate, head.first - 1) < lo
+  } else {
+    // At the origin, the preceding position is start minus one rounded period.
+    // Compare by adding it to lo, which also handles the lower calendar limit.
+    (first < sample_instant(lo, head.record.header.rate, 1)) catch {
+      Invalid(_) => true
+    }
+  }
+  // decode_trace has validated each rate and actual sample position. A next
+  // position beyond the calendar covers every representable upper bound.
+  let ends = (sample_instant(tail.start, tail.record.header.rate, tail.end) >=
+  hi) catch {
     Invalid(_) => true
   }
   guard starts && ends else {

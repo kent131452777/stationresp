@@ -34,7 +34,7 @@ pub fn correct_zne(
       band_corners(band),
       from?=optional_text(start),
       until?=optional_text(end),
-      context_seconds~,
+      context_seconds=context_default(context_seconds),
       motion=motion(unit),
       taper_fraction=taper,
       recorded_unit~,
