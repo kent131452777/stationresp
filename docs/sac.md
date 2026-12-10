@@ -7,7 +7,9 @@ python tests/archive_reference.py --write-example recordings
 node bin/stationresp.cjs correct-archive recordings/stations.xml --input recordings/recordings.mseed --band 0.02,0.04,4,8 --format sac -o calibrated-sac
 ```
 
-这个缺测案例生成四个 `.sac` 文件和 `manifest.json`。文件名由唯一顺序号和经过转义的点分通道名组成，依次按原始源标识及起始 UTC 排列。清单列出每个文件的原始来源、样点数、实际采样率、原始首末 UTC 和最大时间偏差，并保存本次命令的频带、渐变比例、单位和选择范围。全部文件在临时目录内写完后再提交输出目录，已存在的目标会报错。
+这个缺测案例生成四个 `.sac` 文件和 `manifest.json`。文件名由唯一顺序号和经过转义的点分通道名组成，依次按原始源标识及起始 UTC 排列。清单列出每个文件的原始来源、样点数、实际采样率、原始首末 UTC 和最大时间偏差，并保存本次命令的频带、渐变比例、单位、选择范围和 `processing.context_seconds` 余量秒数。全部文件在临时目录内写完后再提交输出目录，已存在的目标会报错。
+
+导出连续事件片段时，`correct-mseed` 和 `correct-zne` 可加 `--from`、`--until`、`--context 30`。去响应使用前后各 30 秒真实波形，SAC 只保存原始选择区间，`NPTS`、参考时刻、`B`、`E` 和清单的首末时间都以截取后的数据为准。[事件窗口](response.md#事件窗口与真实余量)
 
 ## 数值和头段
 
@@ -40,3 +42,5 @@ python tests/sac_reference.py --obspy
 ```
 
 第二次运行由 ObsPy 实际读取全部 24 个文件、83,940 个样点，同时调用其采样间隔、逻辑值、枚举与参考时刻检查。统计量另以高精度求和核对，避免近零均值在单精度累加中的消减误差。使用 `--keep 新目录` 可保留所有输出供进一步分析。
+
+带余量的事件片段另由 `python tests/context_reference.py --obspy` 验证：8 个 SAC 文件、7,605 个速度样点，包含 Maule 三分量、ANMO 单通道和带微秒时钟偏移的 COLA 记录。截取后的 SAC 时钟与原 UTC 最大差为 0.894 微秒；CSV 保留逐样点纳秒时间。

@@ -29,6 +29,9 @@ Waveform:  --band F1,F2,F3,F4 in Hz, optional --taper 0.05 (fraction per end).
 Archive:   --id NET.STA.LOC.CHA or full source ID, --from ISO-8601 (inclusive),
            --until ISO-8601 (exclusive). Both time limits are optional.
            correct-archive numbers independent segments by source ID and UTC.
+Context:   correct-mseed and correct-zne accept --context SECONDS (default 0).
+           With --from and --until, calibrate that much real data on each side,
+           then output only [from, until). Missing context is an error.
 ZNE:       --channels ID1,ID2,ID3 from the same station and location, in any order.
            Uses their overlapping samples. Choose displacement, velocity or acceleration.
 Output:    -o, --output FILE (default stdout). STATION.xml may also be -.
@@ -45,9 +48,9 @@ const optionsByCommand = {
   check: ['id', 'time', 'input', 'unit', 'rtol', 'atol', 'phase-tol'],
   'correct-spectrum': ['id', 'time', 'input', 'unit', 'input-unit'],
   'correct-wave': ['input', 'unit', 'input-unit', 'band', 'taper'],
-  'correct-mseed': ['input', 'unit', 'input-unit', 'band', 'taper', 'id', 'from', 'until', 'format'],
+  'correct-mseed': ['input', 'unit', 'input-unit', 'band', 'taper', 'id', 'from', 'until', 'context', 'format'],
   'correct-archive': ['input', 'unit', 'input-unit', 'band', 'taper', 'id', 'from', 'until', 'format'],
-  'correct-zne': ['input', 'unit', 'input-unit', 'band', 'taper', 'channels', 'from', 'until', 'format'],
+  'correct-zne': ['input', 'unit', 'input-unit', 'band', 'taper', 'channels', 'from', 'until', 'context', 'format'],
 };
 const decimal = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$/;
 function number(value, label) {
@@ -243,6 +246,7 @@ function publishSac(file, files, cmd, opts, version) {
         source: opts.get('id') ?? null,
         channels: opts.has('channels') ? opts.get('channels').split(',').map(s => s.trim()) : null,
         from: opts.get('from') ?? null, until: opts.get('until') ?? null,
+        context_seconds: number(opts.get('context') ?? '0', 'context seconds'),
       },
       files: entries,
     };
@@ -273,6 +277,7 @@ function calibratedWave(cmd, opts, core, xml, unit) {
     }
     const from = opts.get('from') ?? '';
     const until = opts.get('until') ?? '';
+    const context = number(opts.get('context') ?? '0', 'context seconds');
     const sac = opts.get('format') === 'sac';
     if (cmd === 'correct-zne') {
       const ids = required(opts, 'channels')
@@ -290,6 +295,7 @@ function calibratedWave(cmd, opts, core, xml, unit) {
         from,
         until,
         recordedUnit,
+        context,
       );
       if (sac) return trace;
       const suffix = { displacement: 'm', velocity: 'm_s', acceleration: 'm_s2' }[unit];
@@ -298,8 +304,7 @@ function calibratedWave(cmd, opts, core, xml, unit) {
         ...trace.times.map((time, i) => [time, trace.up[i], trace.north[i], trace.east[i]]),
       ]);
     }
-    const correct = sac ? core.correctSac : cmd === 'correct-archive' ? core.correctArchive : core.correctMseed;
-    const trace = correct(
+    const args = [
       xml,
       readBytes(input),
       band,
@@ -309,8 +314,9 @@ function calibratedWave(cmd, opts, core, xml, unit) {
       from,
       until,
       recordedUnit,
-      cmd === 'correct-archive',
-    );
+    ];
+    const trace = sac ? core.correctSac(...args, cmd === 'correct-archive', context)
+      : cmd === 'correct-archive' ? core.correctArchive(...args) : core.correctMseed(...args, context);
     if (sac) return trace;
     if (cmd === 'correct-archive') {
       const rows = [['source_id', 'segment', 'time_utc', waveColumn(unit)]];

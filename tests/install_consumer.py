@@ -72,6 +72,24 @@ def write_archive_example(package, consumer, name):
   assert_eq(sacs[0].data.unsafe_read_uint32_le(76 * 4), 6U)
   assert_eq(sacs[0].data.length(), 712)
   println("SAC library and archive export agree")
+  let band : @station.Band = {{ low_stop: 0.0, low_pass: 0.5, high_pass: 4.0, high_stop: 8.0 }}
+  let expanded = @archive.calibrate(inventory, record, band,
+    from="2010-02-27T06:30:00Z", until="2010-02-27T06:30:03Z",
+  ).unwrap()
+  let event = @archive.calibrate(inventory, record, band,
+    from="2010-02-27T06:30:01Z", until="2010-02-27T06:30:02Z", context_seconds=1.0,
+  ).unwrap()
+  assert_eq(event.times, expanded.times[20:40].to_owned())
+  assert_eq(event.values, expanded.values[20:40].to_owned())
+  let event_sac = @archive.calibrate_sac(@station.parse_oriented(xml).unwrap(), record, band,
+    from="2010-02-27T06:30:01Z", until="2010-02-27T06:30:02Z", context_seconds=1.0,
+  ).unwrap()
+  let event_encoded = @sac.encode(
+    {{ network: "IU", station: "ANMO", location: "00", channel: "BHZ", sample_rate: 20.0,
+       azimuth: Some(0.0), dip: Some(-90.0) }}, event.times, event.values, Velocity,
+  ).unwrap()
+  assert_eq(event_sac[0].data, event_encoded.data)
+  println("event context and SAC match expanded calibration")
 }}
 """
     (example / "main.mbt").write_text(program, encoding="utf-8")
@@ -105,13 +123,40 @@ def write_zne_example(package, consumer, name):
   println(trace.up[1800])
   println(trace.north[1800])
   println(trace.east[1800])
+  let event = @archive.calibrate_zne(inventory, bytes,
+    ["IU.ANMO.00.BH2", "IU.ANMO.00.BHZ", "IU.ANMO.00.BH1"],
+    {{ low_stop: 0.02, low_pass: 0.04, high_pass: 4.0, high_stop: 8.0 }},
+    from="2010-02-27T06:53:15Z", until="2010-02-27T06:54:15Z", context_seconds=30.0,
+  ).unwrap()
+  println(event.times.length())
+  println(event.times[0])
+  println(event.times[event.times.length() - 1])
+  println(event.times[600])
+  println(event.up[600])
+  println(event.north[600])
+  println(event.east[600])
+  let sacs = @archive.calibrate_zne_sac(inventory, bytes,
+    ["IU.ANMO.00.BH2", "IU.ANMO.00.BHZ", "IU.ANMO.00.BH1"],
+    {{ low_stop: 0.02, low_pass: 0.04, high_pass: 4.0, high_stop: 8.0 }},
+    from="2010-02-27T06:53:15Z", until="2010-02-27T06:54:15Z", context_seconds=30.0,
+  ).unwrap()
+  assert_eq(sacs.length(), 3)
+  for sac in sacs {{
+    assert_eq(sac.sample_count, 1200)
+    assert_eq(sac.first_time, event.times[0])
+    assert_eq(sac.last_time, event.times[1199])
+  }}
 }}
 '''
     (example / "main.mbt").write_text(program, encoding="utf-8")
     row = struct.Struct("<qddd")
     with gzip.open(fixture / "anmo-zne.bin.gz", "rb") as reference:
         reference.seek(1800 * row.size)
-        return row.unpack(reference.read(row.size))[1:]
+        full = row.unpack(reference.read(row.size))[1:]
+    with gzip.open(package / "tests/reference/context/maule-30s.bin.gz", "rb") as reference:
+        reference.seek(600 * row.size)
+        event = row.unpack(reference.read(row.size))[1:]
+    return full, event
 
 
 def main():
@@ -171,19 +216,25 @@ def main():
             output = run([moon, "run", "archive", "--target", target, "--frozen", "--deny-warn"], consumer)
             expected = ["FDSN:IU_ANMO_00_B_H_Z", "20", "2010-02-27T06:30:00.019538000Z",
                         "2010-02-27T06:30:00.969538000Z", "batch API agrees sample for sample",
-                        "SAC library and archive export agree"]
+                        "SAC library and archive export agree", "event context and SAC match expanded calibration"]
             if output.splitlines() != expected:
                 raise ValueError(f"unexpected archive consumer output on {target}: {output!r}")
             print(f"PASS {name}/mseed on {target}: selected 20 timestamped samples from the ANMO archive")
             output = run([moon, "run", "zne", "--target", target, "--frozen", "--deny-warn"], consumer)
             lines = output.splitlines()
-            if (len(lines) != 7 or lines[:4] != ["3600", "2010-02-27T06:52:00.019538000Z",
+            if (len(lines) != 14 or lines[:4] != ["3600", "2010-02-27T06:52:00.019538000Z",
                                                 "2010-02-27T06:54:59.969539000Z",
                                                 "2010-02-27T06:53:30.019539000Z"] or
                     not all(math.isclose(float(got), want, rel_tol=1e-8, abs_tol=1e-13)
-                            for got, want in zip(lines[4:], expected_zne))):
+                            for got, want in zip(lines[4:7], expected_zne[0]))):
                 raise ValueError(f"unexpected ZNE calibration on {target}: {output!r}")
             print(f"PASS {name}/mseed on {target}: 3,600 Maule rows, UTC bounds and independent midpoint vector")
+            if (lines[7:11] != ["1200", "2010-02-27T06:53:15.019538000Z",
+                               "2010-02-27T06:54:14.969539000Z", "2010-02-27T06:53:45.019538000Z"] or
+                    not all(math.isclose(float(got), want, rel_tol=1e-8, abs_tol=1e-13)
+                            for got, want in zip(lines[11:], expected_zne[1]))):
+                raise ValueError(f"unexpected event context on {target}: {output!r}")
+            print(f"PASS {name}/mseed on {target}: event context on all four public calibration APIs")
 
 
 if __name__ == "__main__":

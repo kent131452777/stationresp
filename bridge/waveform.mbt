@@ -45,6 +45,7 @@ pub fn correct_mseed(
   start : String,
   end : String,
   recorded_unit : String,
+  context_seconds : Double,
 ) -> JsTrace {
   let trace = require_ok(
     @archive.calibrate(
@@ -54,6 +55,7 @@ pub fn correct_mseed(
       source_id?=optional_text(source),
       from?=optional_text(start),
       until?=optional_text(end),
+      context_seconds~,
       motion=motion(unit),
       taper_fraction=taper,
       recorded_unit~,

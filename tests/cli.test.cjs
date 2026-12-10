@@ -49,6 +49,83 @@ const zneWindow = [
   '0.02,0.04,4,8',
 ];
 
+test('event context calibrates a wider record before cropping CSV and SAC', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'stationresp-context-'));
+  try {
+    const from = '2010-02-27T06:53:15Z';
+    const until = '2010-02-27T06:54:15Z';
+    const expanded = ['--from', '2010-02-27T06:52:45Z', '--until', '2010-02-27T06:54:45Z'];
+    for (const command of ['correct-mseed', 'correct-zne']) {
+      const selection = command === 'correct-zne' ? ['--channels', zneIds] : ['--id', id];
+      const base = [command, zneXml, '--input', '-', '--band', '0.02,0.04,4,8', ...selection];
+      for (const motion of ['velocity', 'displacement', 'acceleration']) {
+        const bytes = readFileSync(zneSeed);
+        const args = [...base, '--unit', motion];
+        const manual = run([...args, ...expanded], bytes);
+        assert.equal(manual.status, 0, manual.stderr);
+        const lines = manual.stdout.trimEnd().split(/\r?\n/);
+        const timeColumn = command === 'correct-zne' ? 0 : 1;
+        const rows = lines.slice(1).filter(line => {
+          const time = Date.parse(line.split(',')[timeColumn]);
+          return time >= Date.parse(from) && time < Date.parse(until);
+        });
+        assert.equal(rows.length, 1200);
+        const window = ['--from', from, '--until', until, '--context', '30'];
+        const actual = run([...args, ...window], bytes);
+        assert.equal(actual.status, 0, actual.stderr);
+        assert.equal(actual.stdout, [lines[0], ...rows].join('\n') + '\n');
+        const output = path.join(dir, command + '-' + motion);
+        const sac = run([...args, ...window, '--format', 'sac', '-o', output], bytes);
+        assert.equal(sac.status, 0, sac.stderr);
+        const manifest = JSON.parse(readFileSync(path.join(output, 'manifest.json')));
+        assert.equal(manifest.processing.context_seconds, 30);
+        assert.equal(manifest.processing.from, from);
+        assert.equal(manifest.processing.until, until);
+        for (const [axis, entry] of manifest.files.entries()) {
+          const data = readFileSync(path.join(output, entry.file));
+          assert.equal(entry.sample_count, 1200);
+          assert.equal(entry.first_time, rows[0].split(',')[timeColumn]);
+          assert.equal(entry.last_time, rows.at(-1).split(',')[timeColumn]);
+          for (const [j, row] of rows.entries()) {
+            assert.equal(data.readFloatLE(632 + j * 4), Math.fround(Number(row.split(',')[timeColumn + axis + 1]) * 1e9));
+          }
+        }
+      }
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('invalid or unavailable event context preserves existing output and leaves no SAC directory', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'stationresp-context-errors-'));
+  try {
+    const out = path.join(dir, 'keep.csv');
+    writeFileSync(out, 'previous result\n');
+    const base = ['correct-mseed', zneXml, '--input', zneSeed, '--id', id, '--band', '0.02,0.04,4,8'];
+    const from = ['--from', '2010-02-27T06:52:05Z'];
+    const until = ['--until', '2010-02-27T06:52:10Z'];
+    for (const [window, pattern] of [
+      [[...from, ...until, '--context', '-1'], /nonnegative/],
+      [[...from, ...until, '--context', 'NaN'], /invalid/],
+      [[...from, ...until, '--context', '1e300'], /nanosecond/],
+      [[...from, '--context', '1'], /both from and until/],
+      [[...from, ...until, '--context', '30'], /insufficient real waveform context/],
+    ]) {
+      const result = run([...base, ...window, '-o', out]);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, pattern);
+      assert.equal(result.stdout, '');
+      assert.equal(readFileSync(out, 'utf8'), 'previous result\n');
+      const sac = run([...base, ...window, '--format', 'sac', '-o', path.join(dir, 'failed')]);
+      assert.equal(sac.status, 1);
+      assert.match(sac.stderr, pattern);
+      assert.deepEqual(readdirSync(dir), ['keep.csv']);
+    }
+    const unsupported = run(['correct-archive', zneXml, '--input', zneSeed, '--band', '0.02,0.04,4,8', '--context', '30']);
+    assert.equal(unsupported.status, 1);
+    assert.match(unsupported.stderr, /context/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('SAC export writes a new directory with physical samples, geographic axes and a manifest', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'stationresp-sac-'));
   try {

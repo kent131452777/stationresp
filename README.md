@@ -4,7 +4,7 @@ StationResp 把地震仪记录的数字计数换算成地面运动。给它一�
 
 项目提供 MoonBit 库和单文件命令行。命令行已包含同一份 MoonBit 计算核心，使用 Node.js 22 或更高版本即可离线运行。
 
-只运行命令行时可直接下载 `stationresp.cjs`。下载页同时提供三分量示例、分段校准 CSV 和可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.5.0)
+只运行命令行时可直接下载 `stationresp.cjs`。下载页同时提供事件窗口、三分量和分段校准示例，包括可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.6.0) · [MoonCakes](https://mooncakes.io/docs/kent131452777/stationresp@0.6.0)
 
 ```sh
 git clone https://github.com/kent131452777/stationresp.git
@@ -36,11 +36,25 @@ node bin/stationresp.cjs correct-mseed tests/reference/anmo.xml --input tests/re
 
 `velocity.csv` 包含通道标识、6,000 个 UTC 样点时间和 `velocity_m_s` 地面速度，绝对峰值约为 **8.72 × 10⁻⁷ m/s**。要逐点比对归档校准结果，可运行 `python tests/mseed_reference.py`。已有 `source_id,time_utc,value` 计数 CSV 的用户可继续使用 `correct-wave`。[样本来源、频带与独立计算步骤](tests/reference/README.md)
 
-从同一档案选取事件窗口时，用 `--from` 指定起点，`--until` 指定排除的终点。下面的命令选出十秒内的 200 个样点，再对这段记录加窗和去响应。多通道档案可以用 `--id` 指定目标。
+从同一档案选取事件窗口时，用 `--from` 指定起点，`--until` 指定排除的终点。下面的命令使用前后各 30 秒真实波形参与加窗和去响应，最终只输出十秒内的 200 个样点。多通道档案可以用 `--id` 指定目标。
 
 ```sh
-node bin/stationresp.cjs correct-mseed tests/reference/anmo.xml --input tests/reference/anmo.mseed --id IU.ANMO.00.BHZ --from 2010-02-27T06:32:00Z --until 2010-02-27T06:32:10Z --band 0.02,0.04,4,8 -o event.csv
+node bin/stationresp.cjs correct-mseed tests/reference/anmo.xml --input tests/reference/anmo.mseed --id IU.ANMO.00.BHZ --from 2010-02-27T06:32:00Z --until 2010-02-27T06:32:10Z --context 30 --band 0.02,0.04,4,8 -o event.csv
 ```
+
+## 让事件窗口保留前后波形的影响
+
+短窗口的去均值、渐变和频域去响应会受到两端截断影响。`--context SECONDS` 把校准时段向前、向后各扩展指定秒数，完成校准后再按原始 UTC 窗口截取。单通道与三分量均可使用，CSV 和 SAC 保留相同的事件样点。
+
+```sh
+node bin/stationresp.cjs correct-zne tests/reference/zne/anmo.xml --input tests/reference/zne/anmo.mseed --channels IU.ANMO.00.BH1,IU.ANMO.00.BH2,IU.ANMO.00.BHZ --from 2010-02-27T06:53:15Z --until 2010-02-27T06:54:15Z --context 30 --band 0.02,0.04,4,8 --format sac -o event-sac
+```
+
+这个例子输出三条各 1,200 点的 SAC 波形，实际校准使用 06:52:45–06:54:45 的连续记录。以三分钟整段校准后截取的同一分钟作为比较，东向速度的均方根差从 **2.028 降到 0.106 µm/s**。图中三支分量均有改善；余量长度仍需结合频带与记录选择。[逐样点独立参考与复现步骤](tests/reference/context/)
+
+![Maule 地震同一分钟的速度与差值。前后各增加 30 秒真实波形后，三个分量更接近整段校准再截取的结果。](docs/event-context.png)
+
+正数余量需要同时提供 `--from`、`--until`。每支输入轴都必须有完整的真实余量；缺测、采样率变化或仪器配置交接会报错。默认 `--context 0` 直接校准选出的时段。SAC 的 `manifest.json` 保存余量秒数和原始事件窗口，便于复现。[时间与处理约定](docs/response.md#事件窗口与真实余量)
 
 ## 批量处理有缺测的台站记录
 
@@ -160,6 +174,7 @@ python tests/mseed_reference.py
 python tests/zne_reference.py
 python tests/archive_reference.py
 python tests/sac_reference.py
+python tests/context_reference.py
 python tests/install_consumer.py
 ```
 

@@ -24,6 +24,7 @@ pub fn correct_zne(
   start : String,
   end : String,
   recorded_unit : String,
+  context_seconds : Double,
 ) -> JsZneTrace {
   let trace = require_ok(
     @archive.calibrate_zne(
@@ -33,6 +34,7 @@ pub fn correct_zne(
       band_corners(band),
       from?=optional_text(start),
       until?=optional_text(end),
+      context_seconds~,
       motion=motion(unit),
       taper_fraction=taper,
       recorded_unit~,

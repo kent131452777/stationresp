@@ -47,6 +47,7 @@ pub fn correct_sac(
   end : String,
   recorded_unit : String,
   split : Bool,
+  context_seconds : Double,
 ) -> FixedArray[JsSacFile] {
   sac_files(
     require_ok(
@@ -55,6 +56,7 @@ pub fn correct_sac(
         data,
         band_corners(band),
         split~,
+        context_seconds~,
         source_id?=optional_text(source),
         from?=optional_text(start),
         until?=optional_text(end),
@@ -78,6 +80,7 @@ pub fn correct_zne_sac(
   start : String,
   end : String,
   recorded_unit : String,
+  context_seconds : Double,
 ) -> FixedArray[JsSacFile] {
   sac_files(
     require_ok(
@@ -88,6 +91,7 @@ pub fn correct_zne_sac(
         band_corners(band),
         from?=optional_text(start),
         until?=optional_text(end),
+        context_seconds~,
         motion=motion(unit),
         taper_fraction=taper,
         recorded_unit~,

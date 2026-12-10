@@ -1,0 +1,49 @@
+{
+  "unit": "m/s",
+  "encoding": "little-endian Unix int64 nanoseconds followed by float64 velocity (Z,N,E for Maule)",
+  "cases": {
+    "maule-30s": {
+      "source": "maule",
+      "from": "2010-02-27T06:53:15Z",
+      "until": "2010-02-27T06:54:15Z",
+      "context_seconds": 30,
+      "file": "maule-30s.bin.gz",
+      "sample_count": 1200,
+      "sha256_uncompressed": "bbd9d396b0c089a1054266d1dadb23eea56a98d72c04bdb6ef2906637db88fdf"
+    },
+    "maule-nanosecond": {
+      "source": "maule",
+      "from": "2010-02-27T06:53:15.123456789Z",
+      "until": "2010-02-27T06:54:15.234567891Z",
+      "context_seconds": 30.000000123,
+      "file": "maule-nanosecond.bin.gz",
+      "sample_count": 1202,
+      "sha256_uncompressed": "ab0b5a22a19f372d3c9614d27d70197f2adda6db71be5f8a87869723b231dbb7"
+    },
+    "anmo-30s": {
+      "source": "anmo",
+      "from": "2010-02-27T06:32:00Z",
+      "until": "2010-02-27T06:32:10Z",
+      "context_seconds": 30,
+      "file": "anmo-30s.bin.gz",
+      "sample_count": 200,
+      "sha256_uncompressed": "0e2b233213dd3a4c27e6a9511c7a2e2a3798297264b15c0446d707e88dce78f3"
+    },
+    "cola-clock-change": {
+      "source": "cola",
+      "from": "2010-02-27T06:33:20.019538500Z",
+      "until": "2010-02-27T06:33:30.019538500Z",
+      "context_seconds": 20,
+      "file": "cola-clock-change.bin.gz",
+      "sample_count": 199,
+      "sha256_uncompressed": "6bf62ac4ec77524422bd37aa9e8609ac529ea8f0ffdaaaac750a84ac3b3815d8"
+    }
+  },
+  "software": {
+    "numpy": "2.3.5",
+    "seismic-response": "0.2.0",
+    "pymseed": "1.1.0",
+    "obspy": "1.5.2",
+    "libmseed": "3.6.0"
+  }
+}
