@@ -125,6 +125,8 @@ fn RecordedTrace::calibrate(
 /// and changes of rate or response are reported before calibration.
 /// Numeric samples default to counts. For analog recordings, set
 /// `recorded_unit` to the output unit stated in StationXML.
+/// Positive `context_seconds` uses real data before/after both UTC bounds for
+/// calibration, then returns only the original window. Full context is required.
 pub fn calibrate(
   channels : Array[@station.Channel],
   data : Bytes,
@@ -132,19 +134,28 @@ pub fn calibrate(
   source_id? : String,
   from? : String,
   until? : String,
+  context_seconds~ : Double = 0.0,
   motion~ : @station.Motion = Velocity,
   taper_fraction~ : Double = 0.05,
   recorded_unit~ : String = "counts",
 ) -> Result[CalibratedTrace, String] {
   try {
-    let lo = from.map(t => checked(@epoch.UtcInstant::parse(t)))
-    let hi = until.map(t => checked(@epoch.UtcInstant::parse(t)))
-    let streams = select_segments(data, channels, [source_id], lo, hi)
+    let window = EventWindow::new(from, until, context_seconds)
+    let streams = select_segments(
+      data,
+      channels,
+      [source_id],
+      window.from,
+      window.until,
+    )
     let trace = decode_trace(channels, streams[0].segments, recorded_unit)
+    window.check_coverage(trace)
+    let (first, end) = window.indexes(trace.times)
+    let values = trace.calibrate(band, motion, taper_fraction)
     Ok({
       source_id: trace.source_id,
-      times: trace.times.map(t => t.to_utc()),
-      values: trace.calibrate(band, motion, taper_fraction),
+      times: trace.times[first:end].map(t => t.to_utc()),
+      values: values[first:end].to_owned(),
     })
   } catch {
     Invalid(message) => Err(message)

@@ -51,20 +51,25 @@ pub fn calibrate_sac(
   source_id? : String,
   from? : String,
   until? : String,
+  context_seconds~ : Double = 0.0,
   motion~ : @station.Motion = Velocity,
   taper_fraction~ : Double = 0.05,
   recorded_unit~ : String = "counts",
 ) -> Result[Array[SacFile], String] {
   try {
+    guard !split || context_seconds == 0.0 else {
+      raise Invalid(
+        "event context is available for a single continuous selection; split must be false",
+      )
+    }
     let channels = inventory.map(e => e.channel)
-    let lo = from.map(t => checked(@epoch.UtcInstant::parse(t)))
-    let hi = until.map(t => checked(@epoch.UtcInstant::parse(t)))
+    let window = EventWindow::new(from, until, context_seconds)
     let selection = select_segments(
         data,
         channels,
         [source_id],
-        lo,
-        hi,
+        window.from,
+        window.until,
         resolve_owner=!split,
       )[0]
     let groups = if split {
@@ -75,6 +80,9 @@ pub fn calibrate_sac(
     Ok(
       groups.map(segments => {
         let trace = decode_trace(channels, segments, recorded_unit)
+        window.check_coverage(trace)
+        let (first, end) = window.indexes(trace.times)
+        let values = trace.calibrate(band, motion, taper_fraction)
         let c = trace.channel
         let entries = inventory.filter(e => e.channel == c)
         guard entries is [entry] else {
@@ -93,8 +101,8 @@ pub fn calibrate_sac(
             azimuth: entry.azimuth,
             dip: entry.dip,
           },
-          trace.times.map(t => t.to_utc()),
-          trace.calibrate(band, motion, taper_fraction),
+          trace.times[first:end].map(t => t.to_utc()),
+          values[first:end].to_owned(),
           motion,
         )
       }),
@@ -114,6 +122,7 @@ pub fn calibrate_zne_sac(
   band : @station.Band,
   from? : String,
   until? : String,
+  context_seconds~ : Double = 0.0,
   motion~ : @station.Motion = Velocity,
   taper_fraction~ : Double = 0.05,
   recorded_unit~ : String = "counts",
@@ -127,6 +136,7 @@ pub fn calibrate_zne_sac(
         band,
         from?,
         until?,
+        context_seconds~,
         motion~,
         taper_fraction~,
         recorded_unit~,

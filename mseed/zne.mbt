@@ -186,6 +186,7 @@ fn calibrated_zne(
   band : @station.Band,
   from? : String,
   until? : String,
+  context_seconds~ : Double = 0.0,
   motion~ : @station.Motion = Velocity,
   taper_fraction~ : Double = 0.05,
   recorded_unit~ : String = "counts",
@@ -199,15 +200,14 @@ fn calibrated_zne(
         "ZNE motion must be displacement, velocity or acceleration in SI units",
       )
     }
-    let lo = from.map(t => checked(@epoch.UtcInstant::parse(t)))
-    let hi = until.map(t => checked(@epoch.UtcInstant::parse(t)))
+    let window = EventWindow::new(from, until, context_seconds)
     let channels = inventory.map(entry => entry.channel)
     let selections = select_segments(
       data,
       channels,
       sources.map(s => Some(s)),
-      lo,
-      hi,
+      window.from,
+      window.until,
       resolve_owner=false,
     )
     let clipped = shared_selection(selections, channels)
@@ -255,6 +255,10 @@ fn calibrated_zne(
       }
       check_component_clock(reference, other)
     }
+    for trace in traces {
+      window.check_coverage(trace)
+    }
+    let (first, end) = window.indexes(reference.times)
     let axes = traces.map(t => orientation(inventory, t.channel))
     let rotation = checked(@rotation.Rotation::new(axes[0], axes[1], axes[2]))
     let corrected = traces.map(t => {
@@ -265,7 +269,7 @@ fn calibrated_zne(
     let up : Array[Double] = []
     let north : Array[Double] = []
     let east : Array[Double] = []
-    for i in 0..<reference.times.length() {
+    for i in first..<end {
       let (z, n, e) = rotation.apply(
         corrected[0][i],
         corrected[1][i],
@@ -280,7 +284,12 @@ fn calibrated_zne(
     }
     Ok(
       (
-        { times: reference.times.map(t => t.to_utc()), up, north, east, },
+        {
+          times: reference.times[first:end].map(t => t.to_utc()),
+          up,
+          north,
+          east,
+        },
         reference.channel,
         reference.rate,
       ),
@@ -292,6 +301,7 @@ fn calibrated_zne(
 
 ///|
 /// Calibrate the common sample window and rotate to geographic SI motion.
+/// Positive context expands both bounds for calibration and crops the result.
 pub fn calibrate_zne(
   inventory : Array[@station.OrientedChannel],
   data : Bytes,
@@ -299,6 +309,7 @@ pub fn calibrate_zne(
   band : @station.Band,
   from? : String,
   until? : String,
+  context_seconds~ : Double = 0.0,
   motion~ : @station.Motion = Velocity,
   taper_fraction~ : Double = 0.05,
   recorded_unit~ : String = "counts",
@@ -310,6 +321,7 @@ pub fn calibrate_zne(
     band,
     from?,
     until?,
+    context_seconds~,
     motion~,
     taper_fraction~,
     recorded_unit~,
