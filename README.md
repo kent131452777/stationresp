@@ -4,7 +4,7 @@ StationResp 把地震仪记录的数字计数换算成地面运动。给它一�
 
 项目提供 MoonBit 库，以及 Windows、Linux、macOS 的 x64 / ARM64 独立命令行程序。下载对应压缩包并解压即可离线运行，无需安装运行时。已有 Node.js 22 或更高版本的用户也可使用单文件 `stationresp.cjs`。两种命令行使用同一份 MoonBit 计算核心。[各平台安装与校验](docs/distribution.md)
 
-下载页同时提供事件窗口、三分量和分段校准示例，包括可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.7.0) · [MoonCakes](https://mooncakes.io/docs/kent131452777/stationresp@0.7.0)
+下载页同时提供事件窗口、三分量和分段校准示例，包括可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.7.1) · [MoonCakes](https://mooncakes.io/docs/kent131452777/stationresp@0.7.1)
 
 ```sh
 git clone https://github.com/kent131452777/stationresp.git

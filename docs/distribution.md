@@ -17,7 +17,7 @@
 
 独立程序包含 Node.js 26.15.0 与 MoonBit 编译的 JavaScript 计算核心。MoonBit 库另行支持 JS、Wasm-GC、Wasm、Native 四个后端。`build-info.json` 记录版本、系统、架构和核心、运行时、可执行文件的 SHA-256；`LICENSES.txt` 包括项目、MoonBit core、XML、SteimPack 及 Node.js 所含第三方组件的许可证。
 
-发布包的 SHA-256 见下载页 `SHA256SUMS`。Windows 可用 `Get-FileHash 文件名 -Algorithm SHA256`，macOS 可用 `shasum -a 256 文件名`，Linux 可用 `sha256sum 文件名` 核对。请解压到一个新目录，避免覆盖已有文件。Unix 压缩包使用 tar 保存执行权限：先运行 `mkdir stationresp-0.7.0`，再运行 `tar -xzf 文件名.tar.gz -C stationresp-0.7.0`，最后 `cd stationresp-0.7.0`。
+发布包的 SHA-256 见下载页 `SHA256SUMS`。Windows 可用 `Get-FileHash 文件名 -Algorithm SHA256`，macOS 可用 `shasum -a 256 文件名`，Linux 可用 `sha256sum 文件名` 核对。请解压到一个新目录，避免覆盖已有文件。Unix 压缩包使用 tar 保存执行权限：先运行 `mkdir stationresp-0.7.1`，再运行 `tar -xzf 文件名.tar.gz -C stationresp-0.7.1`，最后 `cd stationresp-0.7.1`。
 
 Windows 程序未做商业代码签名；macOS 程序有本地代码签名，但尚未公证。浏览器下载后可能出现系统来源提示。保留系统保护，通过系统提供的单个应用许可操作运行可信下载，或使用 `stationresp.cjs` 与自行安装的 Node.js 22+。Linux 包使用 glibc，不适用于 Alpine/musl。
 
