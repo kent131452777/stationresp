@@ -10,8 +10,9 @@ import shutil
 import subprocess
 import sys
 import tarfile
-from tempfile import TemporaryDirectory
 import zipfile
+
+from runtime_cleanup import RetryingTemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -25,7 +26,7 @@ def main():
         raise ValueError("The test driver needs Node.js; the tested executable does not")
     exe_name = "stationresp.exe" if sys.platform == "win32" else "stationresp"
     expected = {exe_name, "build-info.json", "LICENSES.txt", "README.md"}
-    with TemporaryDirectory(prefix="stationresp 下载 测试 ") as tmp:
+    with RetryingTemporaryDirectory(prefix="stationresp 下载 测试 ") as tmp:
         extracted = Path(tmp) / "解压"
         extracted.mkdir()
         if args.archive.suffix == ".zip":
