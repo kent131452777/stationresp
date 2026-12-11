@@ -26,5 +26,10 @@ with TemporaryDirectory(prefix="stationresp-apfs-") as tmp:
             subprocess.run([shutil.which("node"), "--test", "tests/cli.test.cjs"],
                            cwd=ROOT, env=env, check=True, timeout=240)
         finally:
-            subprocess.run(["hdiutil", "detach", str(mount)], check=True)
+            detached = subprocess.run(["hdiutil", "detach", str(mount)])
+            if detached.returncode:
+                # All test processes have exited. macOS may still hold a system
+                # handle on this disposable, test-owned image; never target any
+                # user volume or recursively delete a still-mounted directory.
+                subprocess.run(["hdiutil", "detach", "-force", str(mount)], check=True)
         print(f"PASS real {fs} volume")
