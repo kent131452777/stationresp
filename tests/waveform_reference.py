@@ -10,7 +10,7 @@ import io
 import json
 import math
 from pathlib import Path
-import shutil
+from cli_command import cli_command
 import struct
 import subprocess
 import sys
@@ -148,13 +148,10 @@ def main():
             return
 
         expected = read_vector(trace["velocity"], trace["sample_count"], "d")
-        node = shutil.which("node")
-        if not node or not args.cli.is_file():
-            raise ValueError("put node on PATH and supply the JavaScript entry point with --cli")
         with TemporaryDirectory() as temp:
             path = Path(temp) / "counts.csv"
             write_counts(path, trace, counts)
-            command = [node, str(args.cli.resolve()), "correct-wave", str(xml), "--input", str(path),
+            command = cli_command(args.cli) + ["correct-wave", str(xml), "--input", str(path),
                        "--unit", "velocity", "--band", ",".join(map(str, trace["prefilter_hz"]))]
             result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=120)
         if result.returncode:

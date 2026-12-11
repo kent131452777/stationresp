@@ -203,7 +203,7 @@ def main():
         shutil.copyfile(package / "examples" / "response" / "main.mbt", consumer / "main.mbt")
         write_archive_example(package, consumer, name)
         expected_zne = write_zne_example(package, consumer, name)
-        for target in ("js", "wasm-gc"):
+        for target in ("js", "wasm-gc", "wasm", "native"):
             output = run([moon, "run", ".", "--target", target, "--frozen", "--deny-warn"], consumer)
             match = re.fullmatch(
                 r"XX\.LAB\.00\.BHZ\s+response = ([-0-9.eE+]+) \+ \(([-0-9.eE+]+)\)i counts/\(m/s\)\s*",

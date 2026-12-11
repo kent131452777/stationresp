@@ -10,7 +10,7 @@ import io
 import json
 import math
 from pathlib import Path
-import shutil
+from cli_command import cli_command
 import struct
 import subprocess
 
@@ -154,9 +154,6 @@ def compare_csv(output, case):
 
 
 def check(cli, manifest, archive, xml):
-    node = shutil.which("node")
-    if not node or not cli.is_file():
-        raise ValueError("put Node.js on PATH and supply the built CLI with --cli")
     channels = sorted(manifest["channels"])
     for name, case in manifest["cases"].items():
         orders = [channels]
@@ -166,7 +163,7 @@ def check(cli, manifest, archive, xml):
         for order in orders:
             print(f"{name} ({', '.join(order)})")
             path = "-" if via_stdin else str(FIXTURES / manifest["archive"]["file"])
-            command = [node, str(cli), "correct-zne", str(xml), "--input", path,
+            command = cli_command(cli) + ["correct-zne", str(xml), "--input", path,
                        "--channels", ",".join(order), "--from", manifest["window"]["from"],
                        "--until", manifest["window"]["until"], "--unit", "velocity",
                        "--band", ",".join(map(str, manifest["prefilter_hz"]))]

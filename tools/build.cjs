@@ -51,6 +51,8 @@ const bundle =
   '\n});\n' +
   "if(require.main===module){process.stdout.on('error',e=>{if(e.code==='EPIPE')process.exit(0);throw e;});try{run(process.argv.slice(2),core," +
   JSON.stringify(version[1]) +
+  ",require('node:sea').isSea()?require('node:sea').getAsset('licenses','utf8'):" +
+  JSON.stringify(notices + '\n') +
   ");}catch(e){process.stderr.write('stationresp: '+e.message+'\\n');process.exitCode=1;}}\n";
 fs.mkdirSync(path.join(root, 'bin'), { recursive: true });
 fs.writeFileSync(path.join(root, 'bin', 'stationresp.cjs'), bundle, { mode: 0o755 });

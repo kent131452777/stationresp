@@ -2,15 +2,17 @@
 
 StationResp 把地震仪记录的数字计数换算成地面运动。给它一份 FDSN StationXML 和一段观测记录，它会按通道与观测时间找到当时的仪器配置，计算传感器、放大器和数字滤波器的联合响应，输出位移、速度或加速度。也可以只计算响应曲线，或与台站提供的参考曲线逐频比较。
 
-项目提供 MoonBit 库和单文件命令行。命令行已包含同一份 MoonBit 计算核心，使用 Node.js 22 或更高版本即可离线运行。
+项目提供 MoonBit 库，以及 Windows、Linux、macOS 的 x64 / ARM64 独立命令行程序。下载对应压缩包并解压即可离线运行，无需安装运行时。已有 Node.js 22 或更高版本的用户也可使用单文件 `stationresp.cjs`。两种命令行使用同一份 MoonBit 计算核心。[各平台安装与校验](docs/distribution.md)
 
-只运行命令行时可直接下载 `stationresp.cjs`。下载页同时提供事件窗口、三分量和分段校准示例，包括可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.6.0) · [MoonCakes](https://mooncakes.io/docs/kent131452777/stationresp@0.6.0)
+下载页同时提供事件窗口、三分量和分段校准示例，包括可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.7.0) · [MoonCakes](https://mooncakes.io/docs/kent131452777/stationresp@0.7.0)
 
 ```sh
 git clone https://github.com/kent131452777/stationresp.git
 cd stationresp
 node bin/stationresp.cjs --version
 ```
+
+以下示例使用单文件命令行。独立程序用户将 `node bin/stationresp.cjs` 换为 Windows 的 `./stationresp.exe` 或 macOS/Linux 的 `./stationresp` 即可。
 
 ## 还原智利 Maule 地震在美国台站记录的运动方向
 
@@ -177,5 +179,7 @@ python tests/sac_reference.py
 python tests/context_reference.py
 python tests/install_consumer.py
 ```
+
+`install_consumer.py` 从打包模块创建独立消费项目，在 JS、Wasm-GC、Wasm、Native 四个后端核对真实记录、事件余量与 SAC API。独立命令行的六种系统/架构则从压缩包解压后执行相同的科学参考检查；[平台范围与复验](docs/distribution.md#平台验证范围)列出具体环境。
 
 频率响应参考来自 EarthScope 的 evalresp 服务，时域速度由 NumPy 与 seismic-response 独立计算。miniSEED 读取使用 SteimPack，归档样本另由 libmseed 解码核对。[项目许可](LICENSE) · [SteimPack 许可](third_party/steimpack/LICENSE) · [XML 许可](third_party/xml/LICENSE) · [数据来源与使用条件](tests/reference/README.md)

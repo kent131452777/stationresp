@@ -11,7 +11,7 @@ import io
 import json
 import math
 from pathlib import Path
-import shutil
+from cli_command import cli_command
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
@@ -111,7 +111,7 @@ def read_expected(case):
 def command(cli, case, sources):
     directory, metadata = sources[case["source"]]
     zne = case["source"] == "maule"
-    result = [shutil.which("node"), str(cli), "correct-zne" if zne else "correct-mseed",
+    result = cli_command(cli) + ["correct-zne" if zne else "correct-mseed",
               str(directory / metadata["stationxml"]["file"]), "--input", str(directory / metadata["archive"]["file"]),
               "--from", case["from"], "--until", case["until"], "--context", str(case["context_seconds"]),
               "--band", ",".join(map(str, metadata["prefilter_hz"])), "--taper", str(metadata["taper_fraction"])]

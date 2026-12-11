@@ -9,7 +9,7 @@ import io
 import json
 import math
 from pathlib import Path
-import shutil
+from cli_command import cli_command
 import subprocess
 import sys
 
@@ -92,9 +92,9 @@ def compare_csv(output, expected):
     return peaks
 
 
-def run_curve(node, cli, directory, case, unit, fap):
+def run_curve(cli, directory, case, unit, fap):
     points = parse_fap((directory / fap).read_text(encoding="ascii"), fap)
-    command = [node, str(cli), "eval", str(directory / case["xml"]),
+    command = cli_command(cli) + ["eval", str(directory / case["xml"]),
                "--id", case["id"], "--time", case["time"],
                "--frequencies", ",".join(str(point[0]) for point in points), "--unit", unit]
     result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=60)
@@ -111,12 +111,7 @@ def main():
     parser.add_argument("--reference-dir", type=Path, default=REFERENCE,
                         help="directory containing the fixtures and manifest.json")
     args = parser.parse_args()
-    node = shutil.which("node")
-    if not node:
-        parser.exit(1, "Node.js is required to run the stationresp CLI. Put node on PATH.\n")
     cli = args.cli.resolve()
-    if not cli.is_file():
-        parser.exit(1, f"CLI entry point missing at {cli}. Supply its location with --cli.\n")
 
     directory = args.reference_dir.resolve()
     try:
@@ -131,7 +126,7 @@ def main():
             checks += 1
             label = f"{case['id']} {case['time']} {unit}"
             try:
-                count, (amplitude, phase, spectrum) = run_curve(node, cli, directory, case, unit, fap)
+                count, (amplitude, phase, spectrum) = run_curve(cli, directory, case, unit, fap)
             except (OSError, ValueError, csv.Error, subprocess.TimeoutExpired) as exc:
                 print(f"FAIL {label} ({fap})\n  {exc}", file=sys.stderr)
                 continue

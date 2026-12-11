@@ -9,7 +9,7 @@ import io
 import json
 import math
 from pathlib import Path
-import shutil
+from cli_command import cli_command
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
@@ -25,7 +25,7 @@ def utc_ns(label):
 
 
 def run(args):
-    result = subprocess.run([shutil.which("node"), str(ROOT / "bin/stationresp.cjs"), *map(str, args)],
+    result = subprocess.run(cli_command(ROOT / "bin/stationresp.cjs") + list(map(str, args)),
                             capture_output=True, text=True, encoding="utf-8", timeout=60)
     if result.returncode:
         raise ValueError(result.stderr)

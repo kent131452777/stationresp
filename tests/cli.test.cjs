@@ -2,8 +2,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { mkdtempSync, writeFileSync, readFileSync, rmSync, readdirSync, mkdirSync, existsSync, symlinkSync, rmdirSync } = require('node:fs');
-const { tmpdir } = require('node:os');
+const { mkdtempSync, writeFileSync, readFileSync, rmSync, readdirSync, mkdirSync, existsSync, symlinkSync, rmdirSync, linkSync } = require('node:fs');
+const { tmpdir: osTmpdir } = require('node:os');
+const tmpdir = () => process.env.STATIONRESP_TEST_TMPDIR || osTmpdir();
 const path = require('node:path');
 const home = path.resolve(__dirname, '..');
 const program = path.join(home, 'bin', 'stationresp.cjs');
@@ -21,8 +22,30 @@ const notch = `<FDSNStationXML xmlns="http://www.fdsn.org/xml/station/1" schemaV
 <Frequency>0</Frequency></StageGain></Stage></Response></Channel></Station></Network>
 </FDSNStationXML>`;
 function run(args, input) {
-  return spawnSync(process.execPath, [program, ...args], { encoding: 'utf8', input });
+  const exe = process.env.STATIONRESP_EXECUTABLE;
+  const command = exe ? [exe, ...args] : [process.execPath, program, ...args];
+  const env = { ...process.env };
+  if (exe) {
+    // A shipped executable must not rely on another installed runtime.
+    for (const key of Object.keys(env)) if (key.toUpperCase() === 'PATH') env[key] = '';
+    env.NODE_OPTIONS = '--stationresp-must-ignore-node-options';
+  }
+  return spawnSync(command[0], command.slice(1), { encoding: 'utf8', input, env });
 }
+
+test('licenses are available offline, including every bundled dependency', () => {
+  const result = run(['--licenses']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  for (const file of ['LICENSE', 'third_party/moonbit-core/LICENSE',
+    'third_party/moonbit-core/NOTICE', 'third_party/xml/LICENSE',
+    'third_party/steimpack/LICENSE']) {
+    assert.ok(result.stdout.includes(readFileSync(path.join(home, file), 'utf8').replace(/\r\n/g, '\n')), file);
+  }
+  if (process.env.STATIONRESP_EXECUTABLE) {
+    assert.ok(result.stdout.includes(readFileSync(path.join(home, 'third_party/node/LICENSE'), 'utf8').replace(/\r\n/g, '\n')));
+  }
+});
 test('the distributed command advertises the release version and archive input', () => {
   const manifest = readFileSync(path.join(home, 'moon.mod'), 'utf8');
   const version = /^version\s*=\s*"([^"]+)"/m.exec(manifest)[1];
@@ -34,6 +57,39 @@ test('the distributed command advertises the release version and archive input',
   assert.match(help.stdout, /correct-zne/);
   assert.match(help.stdout, /correct-archive/);
   assert.match(help.stdout, /--channels/);
+});
+
+test('real filesystem aliases cannot overwrite inputs; Unicode and spaces survive', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'stationresp 路径 '));
+  try {
+    const metadata = path.join(dir, '台站 Input.xml');
+    const bytes = readFileSync(xml);
+    writeFileSync(metadata, bytes);
+    const hardLink = path.join(dir, 'hard link.xml');
+    linkSync(metadata, hardLink);
+    const upper = path.join(dir, '台站 INPUT.XML');
+    const sensitive = !existsSync(upper);
+    t.diagnostic('filesystem is case-' + (sensitive ? 'sensitive' : 'insensitive'));
+    if (process.env.STATIONRESP_CASE_SENSITIVE) {
+      assert.equal(sensitive, process.env.STATIONRESP_CASE_SENSITIVE === '1');
+    }
+    for (const alias of [metadata, hardLink, ...(sensitive ? [] : [upper])]) {
+      const result = run(['list', metadata, '-o', alias]);
+      assert.equal(result.status, 1, result.stderr);
+      assert.deepEqual(readFileSync(metadata), bytes);
+      assert.deepEqual(readFileSync(alias), bytes);
+    }
+    const output = path.join(dir, '校准 结果.csv');
+    const raw = readFileSync(path.join(__dirname, 'reference/anmo.mseed'));
+    const args = ['correct-mseed', metadata, '--input', '-', '--band', '0.02,0.04,4,8'];
+    const standard = run(args, raw);
+    const written = run([...args, '-o', output], raw);
+    assert.equal(standard.status, 0, standard.stderr);
+    assert.equal(written.status, 0, written.stderr);
+    assert.equal(written.stdout, '');
+    assert.equal(readFileSync(output, 'utf8'), standard.stdout);
+    assert.equal(readdirSync(dir).some(name => name.startsWith('.stationresp-')), false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 const zneDir = path.join(__dirname, 'reference', 'zne');

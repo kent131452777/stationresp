@@ -8,6 +8,7 @@ function usage(version) {
   return `StationResp ${version} — seismic instrument response tools
 
 Usage: stationresp COMMAND STATION.xml [options]
+       stationresp --version | --help | --licenses
   list              List channel epochs, sample rates and filter counts
   describe          Show the matching epoch, original units and filter stages as JSON
   eval              Evaluate a complex response at selected frequencies
@@ -353,13 +354,17 @@ function calibratedWave(cmd, opts, core, xml, unit) {
   return waveTable(source, times, values, unit);
 }
 
-function main(argv, core, version) {
+function main(argv, core, version, licenses) {
   if (!argv.length || argv[0] === '--help' || argv[0] === '-h') {
     process.stdout.write(usage(version));
     return;
   }
   if (argv[0] === '--version') {
     process.stdout.write(version + '\n');
+    return;
+  }
+  if (argv[0] === '--licenses') {
+    process.stdout.write(licenses);
     return;
   }
   const [cmd, file, ...args] = argv;

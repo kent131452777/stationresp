@@ -9,7 +9,7 @@ import io
 import json
 import math
 from pathlib import Path
-import shutil
+from cli_command import cli_command
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
@@ -151,7 +151,7 @@ def main():
                 raw = archive_bytes(records, name)
                 if hashlib.sha256(raw).hexdigest() != case["archive_sha256"]:
                     raise ValueError("example archive SHA-256 differs")
-                result = subprocess.run([shutil.which("node") or "node", str(args.cli), "correct-archive",
+                result = subprocess.run(cli_command(args.cli) + ["correct-archive",
                                          str(stationxml), "--input", "-", "--band", "0.02,0.04,4,8"],
                                         input=raw, capture_output=True, timeout=120)
                 if result.returncode:

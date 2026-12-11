@@ -1,16 +1,25 @@
 name: Check and calibrate
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Download and verify the public executable archives from this release (e.g. v0.7.0)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
   verify:
+    if: ${{ !inputs.release_tag }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-2025, macos-15-intel, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -21,7 +30,32 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Install pinned MoonBit on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $toolchainRoot = Join-Path $env:RUNNER_TEMP 'moonbit'
+          $compilerZip = Join-Path $env:RUNNER_TEMP 'moonbit.zip'
+          $coreZip = Join-Path $env:RUNNER_TEMP 'moonbit-core.zip'
+          curl.exe --fail --location --retry 3 --output $compilerZip 'https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-windows-x86_64.zip'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          curl.exe --fail --location --retry 3 --output $coreZip 'https://cli.moonbitlang.com/cores/core-1.0.0-rc1%2B3c0520448.zip'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash -LiteralPath $compilerZip -Algorithm SHA256).Hash -ne '6f2d0b32a2327decbcee14b39bd037c831ab055b6faf5bb9d1afe5db28fda0ab') { throw 'Compiler archive checksum mismatch' }
+          if ((Get-FileHash -LiteralPath $coreZip -Algorithm SHA256).Hash -ne '77e1b9c73a9aba7bfa7a5c06687ba7ab2335305c8328e168bdc25d9f6237a08c') { throw 'Core archive checksum mismatch' }
+          Expand-Archive -LiteralPath $compilerZip -DestinationPath $toolchainRoot
+          Expand-Archive -LiteralPath $coreZip -DestinationPath (Join-Path $toolchainRoot 'lib') -Force
+          $env:MOON_HOME = $toolchainRoot
+          $env:PATH = (Join-Path $toolchainRoot 'bin') + ';' + $env:PATH
+          moon -C (Join-Path $toolchainRoot 'lib/core') bundle --warn-list -a --all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          moon -C (Join-Path $toolchainRoot 'lib/core') bundle --warn-list -a --target wasm-gc --quiet
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "MOON_HOME=$toolchainRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          (Join-Path $toolchainRoot 'bin') | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - uses: hustcer/setup-moonbit@9199da0ab63ea0c0bab1dc15f03d76e17ed4f75f
+        if: runner.os != 'Windows'
         with:
           version: '1.0.0-rc1+3c0520448'
           core-version: '1.0.0-rc1+3c0520448'
@@ -47,3 +81,55 @@ jobs:
       - run: python tests/sac_reference.py
       - run: python tests/context_reference.py
       - run: python tests/install_consumer.py
+      - name: Check both real APFS volume formats
+        if: runner.os == 'macOS'
+        run: python tests/macos_filesystems.py
+  executable:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            platform: windows
+            arch: x64
+          - os: windows-11-arm
+            platform: windows
+            arch: arm64
+          - os: ubuntu-24.04
+            platform: linux
+            arch: x64
+          - os: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+          - os: macos-15-intel
+            platform: macos
+            arch: x64
+          - os: macos-15
+            platform: macos
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.15.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build or download and test the actual distribution
+        env:
+          STATIONRESP_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python tools/verify_distribution.py
+      - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.release_tag }}
+        with:
+          name: stationresp-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

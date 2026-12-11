@@ -9,7 +9,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
-import shutil
+from cli_command import cli_command
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -117,12 +117,9 @@ def check(cli, anmo):
     cola_v3 = checked_bytes(cola["float64_v3"])
     for trace in (anmo, cola):
         checked_bytes(trace["stationxml"])
-    node = shutil.which("node")
-    if not node or not cli.is_file():
-        raise ValueError("put Node.js on PATH and supply the built CLI with --cli")
 
     def invoke(command, trace, path, *opts, data=None, status=0):
-        args = [node, str(cli), command, str(REFERENCE / trace["stationxml"]["file"]),
+        args = cli_command(cli) + [command, str(REFERENCE / trace["stationxml"]["file"]),
                 "--band", ",".join(map(str, trace["prefilter_hz"])), "--unit", "velocity",
                 "--input", str(path), *opts]
         result = subprocess.run(args, input=data, capture_output=True, timeout=120)
