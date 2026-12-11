@@ -17,13 +17,47 @@ pub fn calibrate_zne(Array[@model.OrientedChannel], Bytes, Array[String], @trace
 
 pub fn calibrate_zne_sac(Array[@model.OrientedChannel], Bytes, Array[String], @trace.Band, from? : String, until? : String, context_seconds? : Double, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[Array[SacFile], String]
 
+pub fn inspect_archive(Array[@model.Channel], Bytes, source_id? : String, from? : String, until? : String, recorded_unit? : String) -> Result[ArchiveInspection, String]
+
 // Errors
 
 // Types and methods
+pub(all) struct ArchiveInspection {
+  schema_version : Int32
+  has_errors : Bool
+  record_count : Int32
+  sample_count : Int64
+  spans : Array[InspectionSpan]
+  issues : Array[InspectionIssue]
+}
+
 pub(all) struct CalibratedTrace {
   source_id : String
   times : Array[String]
   values : Array[Double]
+}
+
+pub(all) struct InspectionIssue {
+  kind : String
+  severity : String
+  source_id : String
+  first_time : String
+  last_time : String
+  byte_offset : Int32
+  message : String
+  duration_seconds : Double?
+}
+
+pub(all) struct InspectionSpan {
+  source_id : String
+  channel_id : String?
+  first_time : String
+  last_time : String
+  sample_rate_hz : Double
+  sample_count : Int64
+  record_count : Int32
+  response_start : String?
+  response_end : String?
 }
 
 pub(all) struct SacFile {
