@@ -13,6 +13,7 @@ Usage: stationresp COMMAND STATION.xml [options]
   describe          Show the matching epoch, original units and filter stages as JSON
   eval              Evaluate a complex response at selected frequencies
   check             Compare an external FAP table, returning exit code 2 for differences
+  inspect-mseed     Inspect sample spans, gaps and response metadata before calibration
   correct-spectrum  Convert complex counts to a ground-motion spectrum
   correct-wave      Remove instrument response from a timestamped count series
   correct-mseed     Calibrate a channel directly from a miniSEED 2 or 3 archive
@@ -24,6 +25,8 @@ Frequency: --frequencies 0.01,0.1,1 or --logspace MIN,MAX,COUNT
 Motion:    --unit native|displacement|velocity|acceleration (default velocity)
 Recorded:  --input-unit UNIT for inverse calibration (default counts)
 Input:     --input FILE, or --input - for stdin (binary for miniSEED)
+Inspect:   inspect-mseed writes JSON, accepts --id, --from, --until and --input-unit.
+           Exit 0: no errors (may contain gaps); 2: report has errors; 1: invalid input.
 Check:     --input reference.fap, optional --rtol 0.0001 --atol 0 --phase-tol 0.01
 Waveform:  --band F1,F2,F3,F4 in Hz, optional --taper 0.05 (fraction per end).
            Calibrate one continuous channel per selection.
@@ -47,6 +50,7 @@ const optionsByCommand = {
   describe: ['id', 'time'],
   eval: ['id', 'time', 'frequencies', 'logspace', 'unit'],
   check: ['id', 'time', 'input', 'unit', 'rtol', 'atol', 'phase-tol'],
+  'inspect-mseed': ['input', 'id', 'from', 'until', 'input-unit'],
   'correct-spectrum': ['id', 'time', 'input', 'unit', 'input-unit'],
   'correct-wave': ['input', 'unit', 'input-unit', 'band', 'taper'],
   'correct-mseed': ['input', 'unit', 'input-unit', 'band', 'taper', 'id', 'from', 'until', 'context', 'format'],
@@ -385,7 +389,16 @@ function main(argv, core, version, licenses) {
   const hasUnit = ['native', 'displacement', 'velocity', 'acceleration'].includes(unit);
   if (!hasUnit) throw Error('unknown motion unit ' + unit);
   let result;
-  if (cmd === 'list') {
+  if (cmd === 'inspect-mseed') {
+    for (const key of ['id', 'from', 'until']) {
+      if (opts.has(key) && !opts.get(key).trim()) throw Error('empty value for --' + key);
+    }
+    const report = JSON.parse(core.inspectMseed(xml, readBytes(required(opts, 'input')),
+      opts.get('id') ?? '', opts.get('from') ?? '', opts.get('until') ?? '',
+      opts.get('input-unit') ?? 'counts'));
+    result = JSON.stringify(report, null, 2) + '\n';
+    if (report.has_errors) process.exitCode = 2;
+  } else if (cmd === 'list') {
     const channels = JSON.parse(core.inventory(xml));
     result = csv([
       [

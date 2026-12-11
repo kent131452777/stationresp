@@ -22,6 +22,8 @@ pub fn describe(String, String, String) -> String
 
 pub fn evaluate(String, String, String, FixedArray[Double], String) -> FixedArray[Double]
 
+pub fn inspect_mseed(String, Bytes, String, String, String, String) -> String
+
 pub fn inventory(String) -> String
 
 // Errors

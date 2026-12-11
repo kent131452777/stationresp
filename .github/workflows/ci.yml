@@ -85,6 +85,7 @@ jobs:
       - run: python tests/archive_reference.py
       - run: python tests/sac_reference.py
       - run: python tests/context_reference.py
+      - run: python tests/inspection_reference.py
       - run: python tests/install_consumer.py
       - name: Check both real APFS volume formats
         if: runner.os == 'macOS'

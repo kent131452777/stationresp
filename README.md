@@ -4,7 +4,7 @@ StationResp 把地震仪记录的数字计数换算成地面运动。给它一�
 
 项目提供 MoonBit 库，以及 Windows、Linux、macOS 的 x64 / ARM64 独立命令行程序。下载对应压缩包并解压即可离线运行，无需安装运行时。已有 Node.js 22 或更高版本的用户也可使用单文件 `stationresp.cjs`。两种命令行使用同一份 MoonBit 计算核心。[各平台安装与校验](docs/distribution.md)
 
-下载页同时提供事件窗口、三分量和分段校准示例，包括可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.7.1) · [MoonCakes](https://mooncakes.io/docs/kent131452777/stationresp@0.7.1)
+下载页同时提供事件窗口、三分量和分段校准示例，包括可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.8.0) · [MoonCakes](https://mooncakes.io/docs/kent131452777/stationresp@0.8.0)
 
 ```sh
 git clone https://github.com/kent131452777/stationresp.git
@@ -13,6 +13,16 @@ node bin/stationresp.cjs --version
 ```
 
 以下示例使用单文件命令行。独立程序用户将 `node bin/stationresp.cjs` 换为 Windows 的 `./stationresp.exe` 或 macOS/Linux 的 `./stationresp` 即可。
+
+## 先确认陌生波形能怎样处理
+
+拿到 miniSEED 与 StationXML 后，先用 `inspect-mseed` 查看实际通道、连续时段、采样率和配置匹配结果，无需先选去响应频带。
+
+```sh
+node bin/stationresp.cjs inspect-mseed tests/reference/anmo.xml --input tests/reference/anmo.mseed -o inspection.json
+```
+
+这份真实 ANMO 记录包含 15 条原始记录、6,000 个样点和一个 20 Hz 连续段。报告保留首末 UTC、配置有效时段，以及问题所在的原始字节偏移。对两站混排、各缺一条记录的示例，程序列出 29 条记录、11,180 个样点、四个连续段，以及 20.45 秒和 20.55 秒两个缺口；随后用 `correct-archive` 可完成所有连续段的校准。配置缺失、采样率不符或重叠数据会集中列出，并以退出码 `2` 返回完整 JSON。[预检用法与字段](docs/inspection.md) · [libmseed / ObsPy 独立核对](tests/reference/inspection/)
 
 ## 还原智利 Maule 地震在美国台站记录的运动方向
 
@@ -177,6 +187,7 @@ python tests/zne_reference.py
 python tests/archive_reference.py
 python tests/sac_reference.py
 python tests/context_reference.py
+python tests/inspection_reference.py
 python tests/install_consumer.py
 ```
 

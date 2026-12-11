@@ -1,0 +1,113 @@
+{
+  "software": {
+    "pymseed": "1.1.0",
+    "obspy": "1.5.2"
+  },
+  "libmseed_version": "3.6.0",
+  "stationxml_sha256": "1318f744401245b3deb68515483698653ec179b3a81c1cbc5296d0da5db5f559",
+  "cases": {
+    "continuous": {
+      "archive_sha256": "550592f77413f589d33b8fdc09e26a781f7aad965f6599dccd7efade3e142cb9",
+      "record_count": 31,
+      "sample_count": 12000,
+      "spans": [
+        {
+          "source_id": "FDSN:IU_ANMO_00_B_H_Z",
+          "first_time": "2010-02-27T06:30:00.019538000Z",
+          "last_time": "2010-02-27T06:34:59.969538000Z",
+          "sample_rate_hz": 20.0,
+          "sample_count": 6000,
+          "record_count": 15
+        },
+        {
+          "source_id": "FDSN:IU_COLA_00_B_H_Z",
+          "first_time": "2010-02-27T06:30:00.019538000Z",
+          "last_time": "2010-02-27T06:34:59.969539000Z",
+          "sample_rate_hz": 20.0,
+          "sample_count": 6000,
+          "record_count": 16
+        }
+      ],
+      "gaps": []
+    },
+    "missing-records": {
+      "archive_sha256": "dbb7f5b117475f85e925c181affff05e92f548fc11e3e59dc7a755905043fb45",
+      "record_count": 29,
+      "sample_count": 11180,
+      "spans": [
+        {
+          "source_id": "FDSN:IU_ANMO_00_B_H_Z",
+          "first_time": "2010-02-27T06:30:00.019538000Z",
+          "last_time": "2010-02-27T06:32:21.769538000Z",
+          "sample_rate_hz": 20.0,
+          "sample_count": 2836,
+          "record_count": 7
+        },
+        {
+          "source_id": "FDSN:IU_ANMO_00_B_H_Z",
+          "first_time": "2010-02-27T06:32:42.269538000Z",
+          "last_time": "2010-02-27T06:34:59.969538000Z",
+          "sample_rate_hz": 20.0,
+          "sample_count": 2755,
+          "record_count": 7
+        },
+        {
+          "source_id": "FDSN:IU_COLA_00_B_H_Z",
+          "first_time": "2010-02-27T06:30:00.019538000Z",
+          "last_time": "2010-02-27T06:32:06.819538000Z",
+          "sample_rate_hz": 20.0,
+          "sample_count": 2537,
+          "record_count": 7
+        },
+        {
+          "source_id": "FDSN:IU_COLA_00_B_H_Z",
+          "first_time": "2010-02-27T06:32:27.419538000Z",
+          "last_time": "2010-02-27T06:34:59.969539000Z",
+          "sample_rate_hz": 20.0,
+          "sample_count": 3052,
+          "record_count": 8
+        }
+      ],
+      "gaps": [
+        {
+          "source_id": "FDSN:IU_ANMO_00_B_H_Z",
+          "first_time": "2010-02-27T06:32:21.819538000Z",
+          "last_time": "2010-02-27T06:32:42.269538000Z",
+          "duration_ns": 20450000000,
+          "byte_offset": 7168
+        },
+        {
+          "source_id": "FDSN:IU_COLA_00_B_H_Z",
+          "first_time": "2010-02-27T06:32:06.869538000Z",
+          "last_time": "2010-02-27T06:32:27.419538000Z",
+          "duration_ns": 20550000000,
+          "byte_offset": 6656
+        }
+      ]
+    },
+    "mixed-format": {
+      "archive_sha256": "cf6d0ca459313ba26479b5d3673df8445844348bee2465827bc4883fb02105b6",
+      "record_count": 31,
+      "sample_count": 12000,
+      "spans": [
+        {
+          "source_id": "FDSN:IU_ANMO_00_B_H_Z",
+          "first_time": "2010-02-27T06:30:00.019538000Z",
+          "last_time": "2010-02-27T06:34:59.969538000Z",
+          "sample_rate_hz": 20.0,
+          "sample_count": 6000,
+          "record_count": 15
+        },
+        {
+          "source_id": "FDSN:IU_COLA_00_B_H_Z",
+          "first_time": "2010-02-27T06:30:00.019538000Z",
+          "last_time": "2010-02-27T06:34:59.969539000Z",
+          "sample_rate_hz": 20.0,
+          "sample_count": 6000,
+          "record_count": 16
+        }
+      ],
+      "gaps": []
+    }
+  }
+}

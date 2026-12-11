@@ -14,7 +14,7 @@ pub(all) struct InspectionSpan {
 }
 
 ///|
-/// A diagnostic attached to original input bytes and actual sample times.
+/// A diagnostic attached to original input bytes and sample-clock timestamps.
 /// `duration_seconds` is populated for a gap, measured from the expected next
 /// sample to the first recorded sample after the gap.
 pub(all) struct InspectionIssue {

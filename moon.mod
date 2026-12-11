@@ -1,6 +1,6 @@
 name = "kent131452777/stationresp"
 
-version = "0.7.1"
+version = "0.8.0"
 
 import {
   "Milky2018/xml@0.6.1",

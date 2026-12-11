@@ -59,6 +59,68 @@ test('the distributed command advertises the release version and archive input',
   assert.match(help.stdout, /--channels/);
 });
 
+test('inspect-mseed reports actual sample coverage without a filter band', () => {
+  const raw = readFileSync(path.join(__dirname, 'reference/anmo.mseed'));
+  const result = run(['inspect-mseed', xml, '--input', '-'], raw);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.schema_version, 1);
+  assert.equal(report.has_errors, false);
+  assert.equal(report.record_count, 15);
+  assert.equal(report.sample_count, 6000);
+  assert.equal(report.spans.length, 1);
+  assert.equal(report.spans[0].channel_id, id);
+  assert.equal(report.spans[0].sample_rate_hz, 20);
+  assert.equal(report.spans[0].sample_count, 6000);
+  assert.deepEqual(report.issues, []);
+  const selected = run(['inspect-mseed', xml, '--input', '-', '--id', id,
+    '--from', '2010-02-27T06:30:01Z', '--until', '2010-02-27T06:30:02Z'], raw);
+  assert.equal(selected.status, 0, selected.stderr);
+  const slice = JSON.parse(selected.stdout);
+  assert.equal(slice.sample_count, 20);
+  assert.equal(slice.spans[0].first_time, '2010-02-27T06:30:01.019538000Z');
+  assert.equal(slice.spans[0].last_time, '2010-02-27T06:30:01.969538000Z');
+});
+
+test('inspect-mseed preserves a usable JSON report when metadata or overlap checks fail', () => {
+  const raw = readFileSync(path.join(__dirname, 'reference/anmo.mseed'));
+  const missing = run(['inspect-mseed', path.join(__dirname, 'reference/cola.xml'), '--input', '-'], raw);
+  assert.equal(missing.status, 2, missing.stderr);
+  assert.equal(missing.stderr, '');
+  const report = JSON.parse(missing.stdout);
+  assert.equal(report.has_errors, true);
+  assert.equal(report.sample_count, 6000);
+  assert.equal(report.spans[0].channel_id, null);
+  assert.ok(report.issues.some(i => i.kind === 'metadata' && i.severity === 'error'));
+  const overlap = run(['inspect-mseed', xml, '--input', '-'], Buffer.concat([raw, raw]));
+  assert.equal(overlap.status, 2, overlap.stderr);
+  const duplicate = JSON.parse(overlap.stdout);
+  assert.equal(duplicate.sample_count, 12000);
+  assert.ok(duplicate.issues.some(i => i.kind === 'overlap'));
+});
+
+test('inspect-mseed writes Unicode paths and never overwrites its inputs through an alias', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'stationresp 预检 '));
+  try {
+    const file = path.join(dir, '原始 波形.mseed');
+    const raw = readFileSync(path.join(__dirname, 'reference/anmo.mseed'));
+    writeFileSync(file, raw);
+    const report = path.join(dir, '预检 结果.json');
+    const written = run(['inspect-mseed', xml, '--input', file, '-o', report]);
+    assert.equal(written.status, 0, written.stderr);
+    assert.equal(written.stdout, '');
+    assert.equal(JSON.parse(readFileSync(report, 'utf8')).sample_count, 6000);
+    const alias = path.join(dir, 'alias.mseed');
+    linkSync(file, alias);
+    assert.equal(run(['inspect-mseed', xml, '--input', file, '-o', alias]).status, 1);
+    assert.deepEqual(readFileSync(file), raw);
+    const broken = run(['inspect-mseed', xml, '--input', '-', '-o', report], raw.subarray(0, 100));
+    assert.equal(broken.status, 1);
+    assert.equal(JSON.parse(readFileSync(report, 'utf8')).sample_count, 6000);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('real filesystem aliases cannot overwrite inputs; Unicode and spaces survive', (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'stationresp 路径 '));
   try {

@@ -59,6 +59,18 @@ def write_archive_example(package, consumer, name):
   assert_eq(split[0].times, trace.times)
   assert_eq(split[0].values, trace.values)
   println("batch API agrees sample for sample")
+  let inspection = @archive.inspect_archive(inventory, record,
+    until="2010-02-27T06:30:01Z",
+  ).unwrap()
+  assert_false(inspection.has_errors)
+  assert_eq(inspection.record_count, 1)
+  assert_eq(inspection.sample_count, 20L)
+  assert_eq(inspection.spans.length(), 1)
+  assert_eq(inspection.spans[0].first_time, trace.times[0])
+  assert_eq(inspection.spans[0].last_time, trace.times[19])
+  assert_eq(inspection.spans[0].channel_id, Some("IU.ANMO.00.BHZ"))
+  assert_eq(inspection.issues.length(), 0)
+  println("archive inspection matches calibrated sample coverage")
   let sacs = @archive.calibrate_sac(@station.parse_oriented(xml).unwrap(), record,
     {{ low_stop: 0.0, low_pass: 0.5, high_pass: 4.0, high_stop: 8.0 }},
     until="2010-02-27T06:30:01Z",
@@ -111,6 +123,12 @@ def write_zne_example(package, consumer, name):
 {xml}
   let inventory = @station.parse_oriented(xml).unwrap()
   let bytes = try! @base64.decode("{encoded}")
+  let inspection = @archive.inspect_archive(@station.parse(xml).unwrap(), bytes,
+    from="2010-02-27T06:52:00Z", until="2010-02-27T06:55:00Z",
+  ).unwrap()
+  assert_false(inspection.has_errors)
+  assert_eq(inspection.sample_count, 10800L)
+  assert_eq(inspection.spans.length(), 3)
   let trace = @archive.calibrate_zne(inventory, bytes,
     ["IU.ANMO.00.BH2", "IU.ANMO.00.BHZ", "IU.ANMO.00.BH1"],
     {{ low_stop: 0.02, low_pass: 0.04, high_pass: 4.0, high_stop: 8.0 }},
@@ -216,6 +234,7 @@ def main():
             output = run([moon, "run", "archive", "--target", target, "--frozen", "--deny-warn"], consumer)
             expected = ["FDSN:IU_ANMO_00_B_H_Z", "20", "2010-02-27T06:30:00.019538000Z",
                         "2010-02-27T06:30:00.969538000Z", "batch API agrees sample for sample",
+                        "archive inspection matches calibrated sample coverage",
                         "SAC library and archive export agree", "event context and SAC match expanded calibration"]
             if output.splitlines() != expected:
                 raise ValueError(f"unexpected archive consumer output on {target}: {output!r}")
