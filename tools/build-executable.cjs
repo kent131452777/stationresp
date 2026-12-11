@@ -9,6 +9,10 @@ const runtime = '26.15.0';
 if (process.version !== 'v' + runtime) throw Error('Build with official Node.js ' + runtime);
 const platform = { win32: 'windows', linux: 'linux', darwin: 'macos' }[process.platform];
 if (!platform || !['x64', 'arm64'].includes(process.arch)) throw Error('Unsupported build platform');
+if ((process.env.STATIONRESP_EXPECT_PLATFORM && process.env.STATIONRESP_EXPECT_PLATFORM !== platform) ||
+    (process.env.STATIONRESP_EXPECT_ARCH && process.env.STATIONRESP_EXPECT_ARCH !== process.arch)) {
+  throw Error('Node.js platform/architecture does not match the requested artifact');
+}
 function run(command, args) {
   const result = spawnSync(command, args, { encoding: 'utf8' });
   if (result.error) throw result.error;

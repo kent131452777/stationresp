@@ -44,6 +44,11 @@ def main():
         assert info["platform"] == {"win32": "windows", "linux": "linux", "darwin": "macos"}[sys.platform]
         assert info["architecture"] == architecture and info["version"] == version
         assert info["runtime"] == "Node.js 26.15.0" and info["executable"] == exe_name
+        if sys.platform == "linux":
+            dependencies = subprocess.run(["ldd", str(extracted / exe_name)], check=True,
+                                          capture_output=True, text=True)
+            print(dependencies.stdout, flush=True)
+            assert "not found" not in dependencies.stdout, "Missing system shared library"
         digest = lambda file: hashlib.sha256(file.read_bytes()).hexdigest()
         assert digest(extracted / exe_name) == info["sha256"]
         assert digest(extracted / "LICENSES.txt") == info["licenses_sha256"]

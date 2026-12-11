@@ -13,6 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 version = re.search(r'^version\s*=\s*"([^"]+)"', (ROOT / "moon.mod").read_text(), re.M)[1]
 system = {"win32": "windows", "darwin": "macos", "linux": "linux"}[sys.platform]
 arch = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}[platform.machine().lower()]
+if (os.environ.get("STATIONRESP_EXPECT_PLATFORM", system) != system or
+        os.environ.get("STATIONRESP_EXPECT_ARCH", arch) != arch):
+    raise ValueError("Python platform/architecture does not match the requested artifact")
 name = f"stationresp-v{version}-{system}-{arch}"
 archive = ROOT / "dist" / (name + (".zip" if system == "windows" else ".tar.gz"))
 tag = os.environ.get("STATIONRESP_RELEASE_TAG")
@@ -45,3 +48,6 @@ if sys.platform == "darwin":
             source.extract(member, executable.parent, filter="data")
     env = {**os.environ, "STATIONRESP_EXECUTABLE": str(executable)}
     subprocess.run([sys.executable, str(ROOT / "tests/macos_filesystems.py")], env=env, check=True)
+if os.environ.get("GITHUB_OUTPUT"):
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        output.write(f"archive={archive.as_posix()}\n")

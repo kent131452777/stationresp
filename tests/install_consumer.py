@@ -25,7 +25,7 @@ def run(command, cwd):
 
 
 def write_archive_example(package, consumer, name):
-    """Embed a real record so that the same consumer runs on JS and Wasm-GC without filesystem I/O."""
+    """Embed a real record so that the same consumer runs on all four backends without filesystem I/O."""
     example = consumer / "archive"
     example.mkdir()
     (example / "moon.pkg").write_text(
