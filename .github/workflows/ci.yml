@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Download public archives (e.g. v0.7.1); the selected ref must contain the same version and CJS core'
+        description: 'Download public archives (e.g. v0.8.0); the selected ref must contain the same version and CJS core'
         required: false
         default: ''
 

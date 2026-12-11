@@ -280,6 +280,7 @@ fn select_segments(
   from : @epoch.UtcInstant?,
   until : @epoch.UtcInstant?,
   resolve_owner~ : Bool = true,
+  retain_metadata_errors~ : Bool = false,
 ) -> Array[ArchiveSelection] raise ArchiveError {
   guard !data.is_empty() else { raise Invalid("empty miniSEED archive") }
   if from is Some(lo) && until is Some(hi) && lo > hi {
@@ -315,7 +316,15 @@ fn select_segments(
       }
       if selected is Some(s) {
         for selection in matches {
-          if selection.owns(channels, s, resolve_owner) {
+          let owned = selection.owns(channels, s, resolve_owner) catch {
+            Invalid(message) =>
+              if retain_metadata_errors {
+                true
+              } else {
+                raise Invalid(message)
+              }
+          }
+          if owned {
             selection.segments.push(s)
           }
         }

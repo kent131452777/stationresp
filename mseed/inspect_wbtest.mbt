@@ -26,14 +26,16 @@ test "inspection keeps independent metadata failures in one report" {
   let unknown = "FDSN:XX_MISSING_00_B_H_Z"
   let report = inspect_archive(
     [test_channel(rate=8.0)],
-    packet(0, sid=unknown) + packet(0),
+    packet(0, sid=unknown) + packet(0) + packet(1),
   ).unwrap()
   assert_true(report.has_errors)
-  assert_eq(report.sample_count, 8L)
+  assert_eq(report.sample_count, 12L)
   assert_eq(report.spans.length(), 2)
   assert_eq(report.issues.filter(i => i.kind == "sample_rate").length(), 1)
   assert_eq(report.issues.filter(i => i.kind == "metadata").length(), 1)
   assert_eq(report.spans[1].channel_id, None)
+  let rate_error = report.issues.filter(i => i.kind == "sample_rate")[0]
+  assert_eq(rate_error.last_time, "2020-01-01T00:00:01.750000000Z")
 }
 
 ///|
@@ -195,6 +197,72 @@ test "inspection resolves aliases that move between stations inside one record" 
   assert_eq(report.record_count, 1)
   assert_eq(report.spans[0].channel_id, Some("XX.NEXT.00.BHZ"))
   assert_eq(report.spans[0].first_time, "2020-01-01T00:00:00.500000000Z")
+  let retired = inspect_archive(
+    [a, b],
+    packet(0, sid=recorder),
+    source_id="XX.LAB.00.BHZ",
+  ).unwrap()
+  assert_eq(retired.sample_count, 2L)
+  assert_eq(retired.spans.length(), 1)
+  assert_eq(retired.spans[0].last_time, "2020-01-01T00:00:00.250000000Z")
+}
+
+///|
+test "inspection groups a continuous metadata problem without repeating timestamps" {
+  let missing = inspect_archive([], packet(0) + packet(1)).unwrap()
+  assert_eq(missing.sample_count, 8L)
+  assert_eq(missing.spans.length(), 1)
+  assert_eq(missing.issues.length(), 1)
+  assert_eq(missing.issues[0].last_time, "2020-01-01T00:00:01.750000000Z")
+  let conflict = inspect_archive(
+    [test_channel(), { ..test_channel(), sensitivity: None, }],
+    packet(0) + packet(1),
+  ).unwrap()
+  assert_eq(conflict.spans.length(), 1)
+  assert_eq(conflict.issues.length(), 1)
+}
+
+///|
+test "inspection reports missing samples before an instrument handover" {
+  let when = "2020-01-01T00:00:02Z"
+  let old = { ..test_channel(), epoch: { start: None, end: Some(when), }, }
+  for rate in [4.0, 8.0] {
+    let new = {
+      ..test_channel(rate~),
+      epoch: { start: Some(when), end: None, },
+    }
+    let report = inspect_archive([old, new], packet(0) + packet(2, rate~)).unwrap()
+    let gaps = report.issues.filter(i => i.kind == "gap")
+    assert_false(report.has_errors)
+    assert_eq(gaps.length(), 1)
+    assert_eq(gaps[0].duration_seconds, Some(1.0))
+    assert_eq(gaps[0].first_time, "2020-01-01T00:00:01.000000000Z")
+  }
+}
+
+///|
+test "inspection collects incompatible inherited dates without discarding other sources" {
+  let broken = {
+    ..test_channel(id="sensor:broken"),
+    epoch: { start: Some("2020-01-01"), end: None, },
+    parents: [{ start: None, end: Some("2019-01-01"), }],
+  }
+  let other = { ..test_channel(rate=8.0), station: "OTHER", }
+  let report = inspect_archive(
+    [broken, other],
+    packet(0, sid="sensor:broken") + packet(0, sid="FDSN:XX_OTHER_00_B_H_Z"),
+  ).unwrap()
+  assert_true(report.has_errors)
+  assert_eq(report.sample_count, 8L)
+  assert_eq(report.issues.filter(i => i.kind == "metadata").length(), 1)
+  assert_eq(report.issues.filter(i => i.kind == "sample_rate").length(), 1)
+  let selected = inspect_archive(
+    [broken],
+    packet(0, sid="sensor:broken"),
+    source_id="XX.LAB.00.BHZ",
+  ).unwrap()
+  assert_true(selected.has_errors)
+  assert_eq(selected.sample_count, 4L)
 }
 
 ///|

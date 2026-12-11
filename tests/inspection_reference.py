@@ -158,7 +158,60 @@ def verify(xml, archives):
         failed = json.loads(command(["inspect-mseed", str(metadata), "--input", "-"], archives["continuous"], status=2))
         assert failed["has_errors"] is True and failed["sample_count"] == 12000
         assert {issue["kind"] for issue in failed["issues"]} == {"metadata", "sample_rate"}
+        assert len(failed["spans"]) == 2 and len(failed["issues"]) == 2
         print("PASS inspect two independent StationXML problems in one report")
+
+        # A contradictory inherited interval is still a source-specific
+        # metadata error; it must not discard the independent COLA problem.
+        tree = ET.fromstring(xml)
+        for station in tree.findall("{*}Network/{*}Station"):
+            if station.attrib["code"] == "ANMO":
+                station.set("endDate", "2007-01-01T00:00:00Z")
+            else:
+                station.find("{*}Channel/{*}SampleRate").text = "40"
+        metadata.write_bytes(ET.tostring(tree))
+        failed = json.loads(command(["inspect-mseed", str(metadata), "--input", "-"], archives["continuous"], status=2))
+        assert failed["sample_count"] == 12000 and len(failed["spans"]) == 2
+        assert {issue["kind"] for issue in failed["issues"]} == {"metadata", "sample_rate"}
+        assert len(failed["issues"]) == 2
+
+        # Controlled metadata reassignment on the original ANMO samples.
+        anmo = (REFERENCE / "anmo.mseed").read_bytes()
+        tree = ET.fromstring((REFERENCE / "anmo.xml").read_bytes())
+        network = tree.find("{*}Network")
+        station = network.find("{*}Station")
+        moved = ET.fromstring(ET.tostring(station))
+        moved.set("code", "NEXT")
+        boundary = "2010-02-27T06:30:00.519538000Z"
+        for channel in (station.find("{*}Channel"), moved.find("{*}Channel")):
+            channel.set("sourceID", "FDSN:IU_ANMO_00_B_H_Z")
+        station.find("{*}Channel").set("endDate", boundary)
+        moved.find("{*}Channel").set("startDate", boundary)
+        network.append(moved)
+        metadata.write_bytes(ET.tostring(tree))
+        for selected in ("IU.ANMO.00.BHZ", "IU.NEXT.00.BHZ"):
+            report = json.loads(command(["inspect-mseed", str(metadata), "--input", "-", "--id", selected,
+                                         "--until", "2010-02-27T06:30:01Z"], anmo))
+            assert report["sample_count"] == 10 and len(report["spans"]) == 1
+            assert report["spans"][0]["channel_id"] == selected
+
+        # Remove exactly the second real record, and put a response handover
+        # at the third record. The 368 missing old-epoch samples remain a gap.
+        tree = ET.fromstring((REFERENCE / "anmo.xml").read_bytes())
+        station = tree.find("{*}Network/{*}Station")
+        old = station.find("{*}Channel")
+        new = ET.fromstring(ET.tostring(old))
+        boundary = "2010-02-27T06:30:39.369538000Z"
+        old.set("endDate", boundary)
+        new.set("startDate", boundary)
+        station.append(new)
+        metadata.write_bytes(ET.tostring(tree))
+        report = json.loads(command(["inspect-mseed", str(metadata), "--input", "-"], anmo[:512] + anmo[1024:]))
+        gaps = [issue for issue in report["issues"] if issue["kind"] == "gap"]
+        assert len(gaps) == 1 and abs(gaps[0]["duration_seconds"] - 18.4) < 1e-9
+        assert gaps[0]["first_time"] == "2010-02-27T06:30:20.969538000Z"
+        assert gaps[0]["last_time"] == boundary
+        print("PASS inspect inherited conflict, exact alias handover and 368 missing samples before replacement")
 
 
 def main():

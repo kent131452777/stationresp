@@ -18,6 +18,8 @@ node bin/stationresp.cjs correct-archive recordings/stations.xml --input recordi
 
 示例由真实 ANMO、COLA 记录分别移除一条原始记录，并打乱排列得到。预检报告列出 29 条记录、11,180 个有效样点、四个连续段。两处 `gap` 分别为 **20.45 秒、20.55 秒**。`correct-archive` 随后按段校准，保留同样的全部样点。[独立对照与样本来源](../tests/reference/inspection/README.md)
 
+[下载 0.8.0 的 inspection-example.zip](https://github.com/kent131452777/stationresp/releases/tag/v0.8.0) 可直接得到输入文件、预检报告和校准结果，解压后无需安装 Python 来准备样例。
+
 `gap` 的起点是前段应有的下一个采样时刻，终点是后段实际开始时刻。跨度的 `first_time`、`last_time` 则都指实际样点，包含最后一个样点。若按跨度调用校准命令，要注意 `--until` 排除终点；需要精确包含最后一点时，可使用 `last_time` 后一纳秒。
 
 ## 读报告与退出码
@@ -32,7 +34,7 @@ node bin/stationresp.cjs correct-archive recordings/stations.xml --input recordi
 | `2` | JSON 已完整输出，但存在 error。根据来源、UTC 和原始字节偏移修正输入后再处理。 |
 | `1` | 输入不可读取、记录损坏、参数不合法或无法写出报告。已有输出保持原内容。 |
 
-`metadata` 表示台站配置缺失或同一时刻存在冲突；`sample_rate` 表示记录与配置采样率不符；`recorded_unit` 表示响应单位与输入单位不符；`overlap` / `clock_overlap` 表示重复样点或无法连续衔接的时钟。`gap` 为 warning，正常的 `rate_change` / `response_change` 为 info。多处配置问题会集中列出。
+`metadata` 表示台站配置缺失、同一时刻存在冲突或继承的起止时间不相容；`sample_rate` 表示记录与配置采样率不符；`recorded_unit` 表示响应单位与输入单位不符；`overlap` / `clock_overlap` 表示重复样点或无法连续衔接的时钟。`gap` 为 warning，正常的 `rate_change` / `response_change` 为 info。连续的同类配置问题合并报告，多来源的独立问题会集中列出。换机之前已确定缺失的采样仍会报告为缺口。
 
 ## MoonBit API
 

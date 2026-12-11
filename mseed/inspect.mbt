@@ -48,6 +48,19 @@ priv struct InspectionGroup {
 }
 
 ///|
+// Epoch diagnostics include the probe timestamp for readers. It must not
+// turn the same unresolved ownership into one separate span per input record.
+fn inspection_problem_key(message : String) -> String {
+  if message.has_prefix("no matching channel epoch for ") {
+    "missing_epoch"
+  } else if message.has_prefix("overlapping channel epochs for ") {
+    "overlapping_epochs"
+  } else {
+    message
+  }
+}
+
+///|
 fn inspection_issue(
   s : Segment,
   kind : String,
@@ -143,25 +156,33 @@ fn inspect_group(
   }
   if group.channel is Some(channel) {
     match channel.sample_rate {
-      Some(expected) if expected.is_finite() && expected > 0.0 =>
-        for s in group.segments {
+      Some(expected) if expected.is_finite() && expected > 0.0 => {
+        let mismatches = group.segments.filter(s => {
           let hz = frequency(s.record.header.rate)
-          if !hz.is_finite() || (hz - expected).abs() / expected > 1.0e-7 {
-            issues.push(
-              inspection_issue(
-                s,
-                "sample_rate",
-                "error",
-                "record rate \{hz} Hz disagrees with StationXML rate \{expected} Hz",
-              ),
-            )
-            break
-          }
+          !hz.is_finite() || (hz - expected).abs() / expected > 1.0e-7
+        })
+        if !mismatches.is_empty() {
+          let s = mismatches[0]
+          let hz = frequency(s.record.header.rate)
+          issues.push(
+            inspection_issue(
+              s,
+              "sample_rate",
+              "error",
+              "record rate \{hz} Hz disagrees with StationXML rate \{expected} Hz",
+              last_time=mismatches[mismatches.length() - 1].last_time.to_utc(),
+            ),
+          )
         }
+      }
       _ =>
         issues.push(
           inspection_issue(
-            first, "sample_rate", "error", "missing or invalid StationXML channel sample rate",
+            first,
+            "sample_rate",
+            "error",
+            "missing or invalid StationXML channel sample rate",
+            last_time=last.last_time.to_utc(),
           ),
         )
     }
@@ -197,22 +218,28 @@ fn inspect_boundary(
     )
     return
   }
-  // A new sample rate establishes its own grid, as in archive calibration.
-  if !same_frequency(
-      frequency(previous.record.header.rate),
-      frequency(current.record.header.rate),
-    ) {
-    return
-  }
-  // A known instrument handover establishes a new grid even when its nominal
-  // rate is unchanged. Check this before comparing expected sample clocks.
   let id = current.record.header.source_id
   let before = previous.last_time.to_utc()
   let after = current.first_time.to_utc()
-  if @station.select(channels, id, before) is Ok(_) &&
+  let changed_response = @station.select(channels, id, before) is Ok(_) &&
     @station.select(channels, id, after) is Ok(_) &&
-    @station.select_window(channels, id, before, after) is Err(_) {
-    return
+    @station.select_window(channels, id, before, after) is Err(_)
+  // A new instrument/rate can start between old ticks. It cannot hide a
+  // missing next sample that still belongs to the previous response epoch.
+  if changed_response ||
+    !same_frequency(
+      frequency(previous.record.header.rate),
+      frequency(current.record.header.rate),
+    ) {
+    let expected = sample_instant(
+      previous.start,
+      previous.record.header.rate,
+      previous.end,
+    )
+    if expected >= current.first_time ||
+      @station.select_window(channels, id, before, expected.to_utc()) is Err(_) {
+      return
+    }
   }
   match (Ok(has_gap(previous, current)) catch { Invalid(e) => Err(e) }) {
     Err(message) =>
@@ -263,6 +290,7 @@ pub fn inspect_archive(
         lo,
         hi,
         resolve_owner=false,
+        retain_metadata_errors=true,
       )[0]
     let by_source : Map[String, Array[Segment]] = Map([])
     for s in selection.segments {
@@ -278,12 +306,21 @@ pub fn inspect_archive(
     let selected_offsets : @hashset.HashSet[Int32] = @hashset.HashSet([])
     let mut sample_count = 0L
     for id in sources {
-      let cuts = epoch_cuts(channels, id)
+      // Invalid inherited dates have no usable cuts. Keep those channels in
+      // ownership selection so the report includes their metadata diagnostic.
+      let cuts = epoch_cuts(
+        channels.filter(c => @epoch.effective_interval(c) is Ok(_)),
+        id,
+      )
       let mut group : InspectionGroup? = None
       let mut frontier : Segment? = None
       for record in by_source[id] {
         let pieces = split_epochs(record, cuts).filter(piece => {
-          selection.owns(channels, piece, false)
+          // Resolve a shared endpoint in favor of its opening alias. An
+          // unresolved owner stays visible so its metadata error is reported.
+          selection.owns(channels, piece, true) catch {
+            _ => true
+          }
         })
         if pieces.is_empty() {
           continue
@@ -328,7 +365,8 @@ pub fn inspect_archive(
               frequency(piece.record.header.rate),
             )
             let same_response = current.channel == channel &&
-              current.problem == problem &&
+              current.problem.map(inspection_problem_key) ==
+              problem.map(inspection_problem_key) &&
               (
                 channel is None ||
                 @station.select_window(

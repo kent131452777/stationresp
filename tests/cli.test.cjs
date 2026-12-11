@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { mkdtempSync, writeFileSync, readFileSync, rmSync, readdirSync, mkdirSync, existsSync, symlinkSync, rmdirSync, linkSync } = require('node:fs');
+const { mkdtempSync, writeFileSync, readFileSync, rmSync, readdirSync, mkdirSync, existsSync, symlinkSync, rmdirSync, linkSync, openSync, closeSync } = require('node:fs');
 const { tmpdir: osTmpdir } = require('node:os');
 const tmpdir = () => process.env.STATIONRESP_TEST_TMPDIR || osTmpdir();
 const path = require('node:path');
@@ -21,7 +21,7 @@ const notch = `<FDSNStationXML xmlns="http://www.fdsn.org/xml/station/1" schemaV
 <Delay>0</Delay><Correction>0</Correction></Decimation><StageGain><Value>1</Value>
 <Frequency>0</Frequency></StageGain></Stage></Response></Channel></Station></Network>
 </FDSNStationXML>`;
-function run(args, input) {
+function run(args, input, stdinFd) {
   const exe = process.env.STATIONRESP_EXECUTABLE;
   const command = exe ? [exe, ...args] : [process.execPath, program, ...args];
   const env = { ...process.env };
@@ -30,7 +30,10 @@ function run(args, input) {
     for (const key of Object.keys(env)) if (key.toUpperCase() === 'PATH') env[key] = '';
     env.NODE_OPTIONS = '--stationresp-must-ignore-node-options';
   }
-  return spawnSync(command[0], command.slice(1), { encoding: 'utf8', input, env });
+  return spawnSync(command[0], command.slice(1), {
+    encoding: 'utf8', input, env,
+    ...(stdinFd === undefined ? {} : { stdio: [stdinFd, 'pipe', 'pipe'] }),
+  });
 }
 
 test('licenses are available offline, including every bundled dependency', () => {
@@ -92,6 +95,9 @@ test('inspect-mseed preserves a usable JSON report when metadata or overlap chec
   assert.equal(report.has_errors, true);
   assert.equal(report.sample_count, 6000);
   assert.equal(report.spans[0].channel_id, null);
+  assert.equal(report.spans.length, 1);
+  assert.equal(report.issues.length, 1);
+  assert.equal(report.issues[0].last_time, '2010-02-27T06:34:59.969538000Z');
   assert.ok(report.issues.some(i => i.kind === 'metadata' && i.severity === 'error'));
   const overlap = run(['inspect-mseed', xml, '--input', '-'], Buffer.concat([raw, raw]));
   assert.equal(overlap.status, 2, overlap.stderr);
@@ -118,6 +124,35 @@ test('inspect-mseed writes Unicode paths and never overwrites its inputs through
     const broken = run(['inspect-mseed', xml, '--input', '-', '-o', report], raw.subarray(0, 100));
     assert.equal(broken.status, 1);
     assert.equal(JSON.parse(readFileSync(report, 'utf8')).sample_count, 6000);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('redirected regular-file stdin cannot be replaced by a report or calibration', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'stationresp redirected '));
+  try {
+    const raw = readFileSync(path.join(__dirname, 'reference/anmo.mseed'));
+    for (const [name, bytes, args] of [
+      ['wave.mseed', raw, ['inspect-mseed', xml, '--input', '-']],
+      ['station.xml', readFileSync(xml), ['inspect-mseed', '-', '--input', path.join(__dirname, 'reference/anmo.mseed')]],
+      ['calibrate.mseed', raw, ['correct-mseed', xml, '--input', '-', '--band', '0.02,0.04,4,8']],
+    ]) {
+      const file = path.join(dir, name);
+      writeFileSync(file, bytes);
+      const linked = file + '.link';
+      linkSync(file, linked);
+      for (const destination of [file, linked]) {
+        const fd = openSync(file, 'r');
+        try {
+          const result = run([...args, '-o', destination], undefined, fd);
+          assert.equal(result.status, 1, result.stderr);
+          assert.match(result.stderr, /output would replace an input file/);
+          assert.equal(result.stdout, '');
+          assert.deepEqual(readFileSync(file), bytes);
+          assert.deepEqual(readFileSync(destination), bytes);
+        } finally { closeSync(fd); }
+      }
+    }
+    assert.equal(readdirSync(dir).some(name => name.startsWith('.stationresp-')), false);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

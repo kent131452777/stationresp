@@ -191,9 +191,11 @@ function publish(file, text, inputs) {
   }
   if (dest && !dest.isFile()) throw Error('output must be a regular file');
   if (dest)
-    for (const input of inputs.filter((x) => x && x !== '-')) {
-      const st = fs.statSync(input, { bigint: true });
-      if (st.dev === dest.dev && st.ino === dest.ino)
+    for (const input of inputs.filter(Boolean)) {
+      const st = input === '-'
+        ? fs.fstatSync(0, { bigint: true })
+        : fs.statSync(input, { bigint: true });
+      if (st.isFile() && st.dev === dest.dev && st.ino === dest.ino)
         throw Error('output would replace an input file');
     }
   const temp = path.join(
