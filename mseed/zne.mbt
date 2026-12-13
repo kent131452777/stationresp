@@ -76,6 +76,15 @@ fn common_segments(
       "the three waveform streams need at least two samples of overlap",
     )
   }
+  let (from, until) = zne_bounds(latest, earliest_end)
+  streams.map(stream => clip_segments(stream, from, until))
+}
+
+///|
+fn zne_bounds(
+  latest : Segment,
+  earliest_end : @epoch.UtcInstant,
+) -> (@epoch.UtcInstant?, @epoch.UtcInstant?) {
   // Two valid clocks may lie on opposite sides of the reference. Retain
   // both endpoints as candidates, then test every sample against the actual
   // reference clock using a *single* tolerance. Round only this search
@@ -86,7 +95,7 @@ fn common_segments(
   let margin = (both + 0.5).to_int64()
   let from = latest.first_time.shift_ns(-margin).to_option()
   let until = earliest_end.shift_ns(margin + 1L).to_option()
-  streams.map(stream => clip_segments(stream, from, until))
+  (from, until)
 }
 
 ///|
@@ -192,109 +201,139 @@ fn calibrated_zne(
   recorded_unit~ : String = "counts",
 ) -> Result[(ZneTrace, @station.Channel, Double), String] {
   try {
-    guard sources.length() == 3 && sources.every(s => !s.trim().is_empty()) else {
-      raise Invalid("ZNE calibration requires three explicit source IDs")
-    }
-    guard motion != Native else {
-      raise Invalid(
-        "ZNE motion must be displacement, velocity or acceleration in SI units",
-      )
-    }
-    let window = EventWindow::new(from, until, context_seconds)
-    let channels = inventory.map(entry => entry.channel)
-    let selections = select_segments(
-      data,
-      channels,
-      sources.map(s => Some(s)),
-      window.from,
-      window.until,
-      resolve_owner=false,
+    let (channels, window, selections) = zne_input(
+      inventory, data, sources, from, until, context_seconds, motion,
     )
     let clipped = shared_selection(selections, channels)
-    let traces : Array[RecordedTrace] = []
-    for i, segments in clipped {
-      let trace = decode_trace(channels, segments, recorded_unit)
-      if sources[i] != trace.source_id &&
-        sources[i] != @station.channel_id(trace.channel) {
-        raise Invalid(
-          "selected source \{sources[i]} does not own \{trace.source_id} throughout the common window",
-        )
-      }
-      window.check_coverage(trace, segments)
-      traces.push(trace)
-    }
-    traces.sort_by_key(t => @station.channel_id(t.channel))
-    let reference = traces[0]
-    guard reference.times.length() >= 2 else {
-      raise Invalid(
-        "the three waveform streams need at least two samples of overlap",
-      )
-    }
-    for i in 1..<3 {
-      let other = traces[i]
-      guard reference.channel.network == other.channel.network &&
-        reference.channel.station == other.channel.station &&
-        reference.channel.location == other.channel.location else {
-        raise Invalid(
-          "the components must share one network, station and location",
-        )
-      }
-      for previous in traces[:i] {
-        if other.channel.channel == previous.channel.channel ||
-          other.source_id == previous.source_id {
-          raise Invalid(
-            "ZNE calibration requires three distinct waveform channels",
-          )
-        }
-        // Test all pairs. Two distinct double rates can round to the same
-        // binary32 value stored on the third component.
-        guard same_frequency(previous.rate, other.rate) else {
-          raise Invalid(
-            "component sample rates differ: \{previous.rate} and \{other.rate} Hz",
-          )
-        }
-      }
-      check_component_clock(reference, other)
-    }
-    let (first, end) = window.indexes(reference.times)
-    let axes = traces.map(t => orientation(inventory, t.channel))
-    let rotation = checked(@rotation.Rotation::new(axes[0], axes[1], axes[2]))
-    let corrected = traces.map(t => {
-      t.calibrate(band, motion, taper_fraction) catch {
-        Invalid(message) => raise Invalid("\{t.source_id}: \{message}")
-      }
-    })
-    let up : Array[Double] = []
-    let north : Array[Double] = []
-    let east : Array[Double] = []
-    for i in first..<end {
-      let (z, n, e) = rotation.apply(
-        corrected[0][i],
-        corrected[1][i],
-        corrected[2][i],
-      )
-      guard z.is_finite() && n.is_finite() && e.is_finite() else {
-        raise Invalid("rotated motion outside numeric range at sample \{i}")
-      }
-      up.push(z)
-      north.push(n)
-      east.push(e)
-    }
     Ok(
-      (
-        {
-          times: reference.times[first:end].map(t => t.to_utc()),
-          up,
-          north,
-          east,
-        },
-        reference.channel,
-        reference.rate,
+      calibrate_zne_window(
+        inventory, channels, clipped, sources, band, window, motion, taper_fraction,
+        recorded_unit,
       ),
     )
   } catch {
     Invalid(message) => Err(message)
   }
+}
+
+///|
+fn zne_input(
+  inventory : Array[@station.OrientedChannel],
+  data : Bytes,
+  sources : Array[String],
+  from : String?,
+  until : String?,
+  context_seconds : Double,
+  motion : @station.Motion,
+) -> (Array[@station.Channel], EventWindow, Array[ArchiveSelection]) raise ArchiveError {
+  guard sources.length() == 3 && sources.every(s => !s.trim().is_empty()) else {
+    raise Invalid("ZNE calibration requires three explicit source IDs")
+  }
+  guard motion != Native else {
+    raise Invalid(
+      "ZNE motion must be displacement, velocity or acceleration in SI units",
+    )
+  }
+  let window = EventWindow::new(from, until, context_seconds)
+  let channels = inventory.map(entry => entry.channel)
+  let selections = select_segments(
+    data,
+    channels,
+    sources.map(s => Some(s)),
+    window.from,
+    window.until,
+    resolve_owner=false,
+  )
+  (channels, window, selections)
+}
+
+///|
+// Only samples in this one continuous intersection reach the signal processing.
+fn calibrate_zne_window(
+  inventory : Array[@station.OrientedChannel],
+  channels : Array[@station.Channel],
+  clipped : Array[Array[Segment]],
+  sources : Array[String],
+  band : @station.Band,
+  window : EventWindow,
+  motion : @station.Motion,
+  taper_fraction : Double,
+  recorded_unit : String,
+) -> (ZneTrace, @station.Channel, Double) raise ArchiveError {
+  let traces : Array[RecordedTrace] = []
+  for i, segments in clipped {
+    let trace = decode_trace(channels, segments, recorded_unit)
+    if sources[i] != trace.source_id &&
+      sources[i] != @station.channel_id(trace.channel) {
+      raise Invalid(
+        "selected source \{sources[i]} does not own \{trace.source_id} throughout the common window",
+      )
+    }
+    window.check_coverage(trace, segments)
+    traces.push(trace)
+  }
+  traces.sort_by_key(t => @station.channel_id(t.channel))
+  let reference = traces[0]
+  guard reference.times.length() >= 2 else {
+    raise Invalid(
+      "the three waveform streams need at least two samples of overlap",
+    )
+  }
+  for i in 1..<3 {
+    let other = traces[i]
+    guard reference.channel.network == other.channel.network &&
+      reference.channel.station == other.channel.station &&
+      reference.channel.location == other.channel.location else {
+      raise Invalid(
+        "the components must share one network, station and location",
+      )
+    }
+    for previous in traces[:i] {
+      if other.channel.channel == previous.channel.channel ||
+        other.source_id == previous.source_id {
+        raise Invalid(
+          "ZNE calibration requires three distinct waveform channels",
+        )
+      }
+      // Test all pairs. Two distinct double rates can round to the same
+      // binary32 value stored on the third component.
+      guard same_frequency(previous.rate, other.rate) else {
+        raise Invalid(
+          "component sample rates differ: \{previous.rate} and \{other.rate} Hz",
+        )
+      }
+    }
+    check_component_clock(reference, other)
+  }
+  let (first, end) = window.indexes(reference.times)
+  let axes = traces.map(t => orientation(inventory, t.channel))
+  let rotation = checked(@rotation.Rotation::new(axes[0], axes[1], axes[2]))
+  let corrected = traces.map(t => {
+    t.calibrate(band, motion, taper_fraction) catch {
+      Invalid(message) => raise Invalid("\{t.source_id}: \{message}")
+    }
+  })
+  let up : Array[Double] = []
+  let north : Array[Double] = []
+  let east : Array[Double] = []
+  for i in first..<end {
+    let (z, n, e) = rotation.apply(
+      corrected[0][i],
+      corrected[1][i],
+      corrected[2][i],
+    )
+    guard z.is_finite() && n.is_finite() && e.is_finite() else {
+      raise Invalid("rotated motion outside numeric range at sample \{i}")
+    }
+    up.push(z)
+    north.push(n)
+    east.push(e)
+  }
+  (
+    { times: reference.times[first:end].map(t => t.to_utc()), up, north, east, },
+    reference.channel,
+    reference.rate,
+  )
 }
 
 ///|

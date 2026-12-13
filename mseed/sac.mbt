@@ -142,29 +142,69 @@ pub fn calibrate_zne_sac(
         recorded_unit~,
       ),
     )
-    let out : Array[SacFile] = []
-    for i, values in [trace.up, trace.north, trace.east] {
-      let code = ["Z", "N", "E"][i]
-      let id = c.network + "." + c.station + "." + c.location + "." + code
-      out.push(
-        sac_file(
-          id,
-          {
-            network: c.network,
-            station: c.station,
-            location: c.location,
-            channel: code,
-            sample_rate: rate,
-            azimuth: Some(if i == 2 { 90.0 } else { 0.0 }),
-            dip: Some(if i == 0 { -90.0 } else { 0.0 }),
-          },
-          trace.times,
-          values,
-          motion,
-        ),
-      )
+    Ok(zne_sac_files(trace, c, rate, motion))
+  } catch {
+    Invalid(message) => Err(message)
+  }
+}
+
+///|
+fn zne_sac_files(
+  trace : ZneTrace,
+  c : @station.Channel,
+  rate : Double,
+  motion : @station.Motion,
+) -> Array[SacFile] raise ArchiveError {
+  let out : Array[SacFile] = []
+  for i, values in [trace.up, trace.north, trace.east] {
+    let code = ["Z", "N", "E"][i]
+    let id = c.network + "." + c.station + "." + c.location + "." + code
+    out.push(
+      sac_file(
+        id,
+        {
+          network: c.network,
+          station: c.station,
+          location: c.location,
+          channel: code,
+          sample_rate: rate,
+          azimuth: Some(if i == 2 { 90.0 } else { 0.0 }),
+          dip: Some(if i == 0 { -90.0 } else { 0.0 }),
+        },
+        trace.times,
+        values,
+        motion,
+      ),
+    )
+  }
+  out
+}
+
+///|
+/// Encode each continuous common window as a Z, N, E triplet in UTC order.
+/// A failure in any component or window returns an error for the whole batch.
+pub fn calibrate_zne_archive_sac(
+  inventory : Array[@station.OrientedChannel],
+  data : Bytes,
+  sources : Array[String],
+  band : @station.Band,
+  from? : String,
+  until? : String,
+  motion~ : @station.Motion = Velocity,
+  taper_fraction~ : Double = 0.05,
+  recorded_unit~ : String = "counts",
+) -> Result[Array[SacFile], String] {
+  try {
+    let segments = calibrated_zne_archive(
+      inventory, data, sources, band, from, until, motion, taper_fraction, recorded_unit,
+    )
+    let files : Array[SacFile] = []
+    for (trace, c, rate) in segments {
+      for file in zne_sac_files(trace, c, rate, motion) {
+        files.push(file)
+      }
     }
-    Ok(out)
+    Ok(files)
   } catch {
     Invalid(message) => Err(message)
   }
