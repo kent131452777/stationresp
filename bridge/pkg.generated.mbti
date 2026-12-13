@@ -16,6 +16,10 @@ pub fn correct_wave(String, String, String, FixedArray[Double], FixedArray[Doubl
 
 pub fn correct_zne(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String, Double) -> JsZneTrace
 
+pub fn correct_zne_archive(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String) -> FixedArray[JsZneTrace]
+
+pub fn correct_zne_archive_sac(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String) -> FixedArray[JsSacFile]
+
 pub fn correct_zne_sac(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String, Double) -> FixedArray[JsSacFile]
 
 pub fn describe(String, String, String) -> String

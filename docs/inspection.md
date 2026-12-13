@@ -18,7 +18,7 @@ node bin/stationresp.cjs correct-archive recordings/stations.xml --input recordi
 
 示例由真实 ANMO、COLA 记录分别移除一条原始记录，并打乱排列得到。预检报告列出 29 条记录、11,180 个有效样点、四个连续段。两处 `gap` 分别为 **20.45 秒、20.55 秒**。`correct-archive` 随后按段校准，保留同样的全部样点。[独立对照与样本来源](../tests/reference/inspection/README.md)
 
-[下载 0.8.0 的 inspection-example.zip](https://github.com/kent131452777/stationresp/releases/tag/v0.8.0) 可直接得到输入文件、预检报告和校准结果，解压后无需安装 Python 来准备样例。
+[下载 0.9.0 的 inspection-example.zip](https://github.com/kent131452777/stationresp/releases/tag/v0.9.0) 可直接得到输入文件、预检报告和校准结果，解压后无需安装 Python 来准备样例。
 
 `gap` 的起点是前段应有的下一个采样时刻，终点是后段实际开始时刻。跨度的 `first_time`、`last_time` 则都指实际样点，包含最后一个样点。若按跨度调用校准命令，要注意 `--until` 排除终点；需要精确包含最后一点时，可使用 `last_time` 后一纳秒。
 

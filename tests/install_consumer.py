@@ -129,6 +129,25 @@ def write_zne_example(package, consumer, name):
   assert_false(inspection.has_errors)
   assert_eq(inspection.sample_count, 10800L)
   assert_eq(inspection.spans.length(), 3)
+  let partial = bytes[:4*512].to_owned() + bytes[5*512:24*512].to_owned() +
+    bytes[25*512:46*512].to_owned() + bytes[47*512:].to_owned()
+  let channels = ["IU.ANMO.00.BHZ", "IU.ANMO.00.BH1", "IU.ANMO.00.BH2"]
+  let filter : @station.Band = {{ low_stop: 0.02, low_pass: 0.04, high_pass: 4.0, high_stop: 8.0 }}
+  let runs = @archive.calibrate_zne_archive(inventory, partial, channels, filter).unwrap()
+  assert_eq(runs.map(r => r.times.length()), [726, 552, 884, 738])
+  assert_eq(runs[2].times[0], "2010-02-27T06:53:27.719539000Z")
+  let files = @archive.calibrate_zne_archive_sac(inventory, partial, channels, filter).unwrap()
+  assert_eq(files.length(), 12)
+  for i, file in files {{
+    let times = runs[i / 3].times
+    assert_eq(file.sample_count, times.length())
+    assert_eq(file.first_time, times[0])
+    assert_eq(file.last_time, times[times.length()-1])
+    assert_eq(file.channel_id, "IU.ANMO.00." + ["Z","N","E"][i % 3])
+  }}
+  println(runs[2].up[442])
+  println(runs[2].north[442])
+  println(runs[2].east[442])
   let trace = @archive.calibrate_zne(inventory, bytes,
     ["IU.ANMO.00.BH2", "IU.ANMO.00.BHZ", "IU.ANMO.00.BH1"],
     {{ low_stop: 0.02, low_pass: 0.04, high_pass: 4.0, high_stop: 8.0 }},
@@ -174,7 +193,10 @@ def write_zne_example(package, consumer, name):
     with gzip.open(package / "tests/reference/context/maule-30s.bin.gz", "rb") as reference:
         reference.seek(600 * row.size)
         event = row.unpack(reference.read(row.size))[1:]
-    return full, event
+    with gzip.open(package / "tests/reference/zne-archive/separate.bin.gz", "rb") as reference:
+        reference.seek((726 + 552 + 442) * row.size)
+        split = row.unpack(reference.read(row.size))[1:]
+    return full, event, split
 
 
 def main():
@@ -241,6 +263,11 @@ def main():
             print(f"PASS {name}/mseed on {target}: selected 20 timestamped samples from the ANMO archive")
             output = run([moon, "run", "zne", "--target", target, "--frozen", "--deny-warn"], consumer)
             lines = output.splitlines()
+            if (len(lines) != 17 or not all(math.isclose(float(got), want, rel_tol=1e-8, abs_tol=1e-13)
+                                            for got, want in zip(lines[:3], expected_zne[2]))):
+                raise ValueError(f"unexpected interrupted ZNE calibration on {target}: {output!r}")
+            print(f"PASS {name}/mseed on {target}: 4 interrupted Maule segments, independent vector, 12 SAC files")
+            lines = lines[3:]
             if (len(lines) != 14 or lines[:4] != ["3600", "2010-02-27T06:52:00.019538000Z",
                                                 "2010-02-27T06:54:59.969539000Z",
                                                 "2010-02-27T06:53:30.019539000Z"] or

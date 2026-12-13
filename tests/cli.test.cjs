@@ -193,6 +193,70 @@ const zneDir = path.join(__dirname, 'reference', 'zne');
 const zneXml = path.join(zneDir, 'anmo.xml');
 const zneSeed = path.join(zneDir, 'anmo.mseed');
 const zneIds = 'IU.ANMO.00.BH1,IU.ANMO.00.BH2,IU.ANMO.00.BHZ';
+function interruptedAnmo() {
+  const raw = readFileSync(zneSeed);
+  return Buffer.concat(Array.from({ length: 51 }, (_, i) => raw.subarray(512*i, 512*(i+1)))
+    .filter((_, i) => ![4, 24, 46].includes(i)).reverse());
+}
+
+test('correct-zne-archive joins actual clocks from binary stdin and numbers SAC triplets', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'stationresp-zne-'));
+  try {
+    const raw = interruptedAnmo();
+    const args = ['correct-zne-archive', zneXml, '--channels', zneIds.split(',').reverse().join(','),
+      '--band', '0.02,0.04,4,8', '--input', '-', '--unit', 'acceleration'];
+    const csv = run(args, raw);
+    assert.equal(csv.status, 0, csv.stderr);
+    const rows = csv.stdout.trim().split(/\r?\n/);
+    assert.equal(rows.shift(), 'segment,time_utc,up_m_s2,north_m_s2,east_m_s2');
+    assert.equal(rows.length, 2900);
+    const out = path.join(dir, '分段 波形');
+    const result = run([...args, '--format', 'sac', '-o', out], raw);
+    assert.equal(result.status, 0, result.stderr);
+    const manifest = JSON.parse(readFileSync(path.join(out, 'manifest.json'), 'utf8'));
+    assert.equal(manifest.files.length, 12);
+    assert.equal(manifest.processing.command, 'correct-zne-archive');
+    assert.equal(manifest.unit, 'nm/s^2');
+    for (const [index, file] of manifest.files.entries()) {
+      const number = Math.floor(index / 3) + 1;
+      assert.equal(file.segment, number);
+      assert.equal(file.channel, 'IU.ANMO.00.' + 'ZNE'[index % 3]);
+      const slice = rows.filter(r => r.startsWith(number + ',')).map(r => r.split(','));
+      assert.equal(slice.length, [726, 552, 884, 738][number - 1]);
+      assert.equal(file.sample_count, slice.length);
+      assert.equal(file.first_time, slice[0][1]);
+      assert.equal(file.last_time, slice[slice.length - 1][1]);
+      const data = readFileSync(path.join(out, file.file));
+      for (const [i, row] of slice.entries()) {
+        assert.equal(data.readFloatLE(632 + 4*i), Math.fround(Number(row[2 + index % 3]) * 1e9));
+      }
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('correct-zne-archive has no partial output on a late isolated sample or duplicate record', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'stationresp-late-'));
+  try {
+    const raw = interruptedAnmo();
+    const args = ['correct-zne-archive', zneXml, '--channels', zneIds, '--input', '-', '--band', '0.02,0.04,4,8'];
+    const cut = [...args, '--until', '2010-02-27T06:54:23.15Z'];
+    const out = path.join(dir, '已有.csv');
+    writeFileSync(out, 'preserve');
+    for (const flags of [[], ['-o', out], ['--format', 'sac', '-o', path.join(dir, 'sac')]]) {
+      const result = run([...cut, ...flags], raw);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /segment 4.*two samples/i);
+      assert.equal(result.stdout, '');
+    }
+    assert.equal(readFileSync(out, 'utf8'), 'preserve');
+    assert.deepEqual(readdirSync(dir), ['已有.csv']);
+    const overlap = run(args, Buffer.concat([raw, raw.subarray(0, 512)]));
+    assert.equal(overlap.status, 1);
+    assert.match(overlap.stderr, /overlap/i);
+    assert.match(run([...args, '--context', '2'], raw).stderr, /context/);
+    assert.match(run(['correct-zne', ...args.slice(1)], raw).stderr, /gap/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 const zneWindow = [
   '--from',
   '2010-02-27T06:52:03Z',

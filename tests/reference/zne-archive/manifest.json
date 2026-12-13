@@ -1,0 +1,54 @@
+{
+  "separate": {
+    "removed": [
+      4,
+      24,
+      46
+    ],
+    "archive_sha256": "3d54d86068e6903149654ddc9e0909f6bfaf6ccee106a01b8e24199d280bd634",
+    "segments": [
+      {
+        "first_time": "2010-02-27T06:52:00.019538000Z",
+        "last_time": "2010-02-27T06:52:36.269538000Z",
+        "count": 726
+      },
+      {
+        "first_time": "2010-02-27T06:52:48.069538000Z",
+        "last_time": "2010-02-27T06:53:15.619538000Z",
+        "count": 552
+      },
+      {
+        "first_time": "2010-02-27T06:53:27.719539000Z",
+        "last_time": "2010-02-27T06:54:11.869539000Z",
+        "count": 884
+      },
+      {
+        "first_time": "2010-02-27T06:54:23.119538000Z",
+        "last_time": "2010-02-27T06:54:59.969539000Z",
+        "count": 738
+      }
+    ],
+    "sha256_uncompressed": "d273d161e8ab527af60a24fd83ab9f032b8a24a8c8652e707ad2c08be375a092"
+  },
+  "overlapping": {
+    "removed": [
+      4,
+      21,
+      37
+    ],
+    "archive_sha256": "acc69c763a336daa5fece25ad9370cdb0283660f998986408371d73573fd8f92",
+    "segments": [
+      {
+        "first_time": "2010-02-27T06:52:00.019538000Z",
+        "last_time": "2010-02-27T06:52:33.169538000Z",
+        "count": 664
+      },
+      {
+        "first_time": "2010-02-27T06:52:52.419538000Z",
+        "last_time": "2010-02-27T06:54:59.969539000Z",
+        "count": 2552
+      }
+    ],
+    "sha256_uncompressed": "a9da97065e6e75a19545e767c1e7d175b5f7e80144d5a3b0cd57a2d103524fe2"
+  }
+}

@@ -4,7 +4,7 @@ StationResp 把地震仪记录的数字计数换算成地面运动。给它一�
 
 项目提供 MoonBit 库，以及 Windows、Linux、macOS 的 x64 / ARM64 独立命令行程序。下载对应压缩包并解压即可离线运行，无需安装运行时。已有 Node.js 22 或更高版本的用户也可使用单文件 `stationresp.cjs`。两种命令行使用同一份 MoonBit 计算核心。[各平台安装与校验](docs/distribution.md)
 
-下载页同时提供事件窗口、三分量和分段校准示例，包括可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.8.0) · [MoonCakes](https://mooncakes.io/docs/kent131452777/stationresp@0.8.0)
+下载页同时提供事件窗口、三分量和分段校准示例，包括可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.9.0) · [MoonCakes](https://mooncakes.io/docs/kent131452777/stationresp@0.9.0)
 
 ```sh
 git clone https://github.com/kent131452777/stationresp.git
@@ -35,6 +35,22 @@ node bin/stationresp.cjs correct-zne tests/reference/zne/anmo.xml --input tests/
 输出 3,600 行，每行包含观测时刻及 `up_m_s,north_m_s,east_m_s`。在这三分钟内，水平速度于 06:54:05.569539 UTC 达到峰值 **26.13 µm/s**，方向为真北顺时针 **330.55°**。直接把 BH1、BH2 的速度当作北和东，会将这个方向读成 2.55°。运行 `python tests/zne_reference.py` 可逐点核对 UTC 和三个物理分量。
 
 ![Maule 地震在 ANMO 台站的向上、北、东速度波形。虚线标出水平速度峰值，右图红色箭头指向西北。](docs/maule-anmo-zne.png)
+
+## 三支传感器在不同时间断测时，怎样保留可用波形
+
+使用 `correct-zne-archive`。程序按实际采样时刻找出三轴都有数据的连续段。任一轴出现缺口、更换记录源、改变采样率或切换响应配置，三轴就一起分段。每段独立去均值、加窗、去响应并旋转到地理方向。缺测处保持空白，不插值。绘图时请按 `segment` 分组，避免跨缺口连线。
+
+从[下载页](https://github.com/kent131452777/stationresp/releases/tag/v0.9.0)取 `zne-archive-example.zip`，解压后在该目录运行下面的命令。示例使用同一份 Maule 记录，每支传感器各移除一条完整记录，再打乱顺序，以便复现实验。原始台站记录在这三分钟内是连续的。
+
+```sh
+./stationresp correct-zne-archive anmo.xml --input gapped.mseed --channels IU.ANMO.00.BH1,IU.ANMO.00.BH2,IU.ANMO.00.BHZ --band 0.02,0.04,4,8 -o my-segments.csv
+```
+
+Windows 下请用 `./stationresp.exe`，将程序放到示例目录或指定程序路径。输出依次为 `segment,time_utc,up_m_s,north_m_s,east_m_s`，四段各有 726、552、884、738 行，合计 **2,900 个共同采样时刻**。也可将最后的 `-o my-segments.csv` 换成 `--format sac -o my-sac`，得到 12 个波形文件。用 `manifest.json` 中的 `segment` 将每组三个文件对应到 CSV 段号。[从源码复现两组实验](tests/reference/zne-archive/)
+
+![三支传感器分别移除一条记录后的共同覆盖范围。浅黄色区间缺少一支传感器的数据，三个方向的速度曲线在此处同时中断。](docs/zne-archive.png)
+
+`--from` 含起点，`--until` 不含终点。三轴必须属于同一台网、台站和位置码，段内采样率和时钟需要匹配。共同段只剩一个样点、频带不可用、记录重叠或仪器方位无效时，整次处理失败，已有结果保持原样。每段两端都会有独立的窗函数和滤波边缘效应。分析连续事件且需要前后真实数据作余量时，使用 `correct-zne --context`。
 
 ## 校准一条垂直记录
 
@@ -85,7 +101,7 @@ node bin/stationresp.cjs correct-archive recordings/stations.xml --input recordi
 
 ## 将校准波形交给 ObsPy 分析
 
-在 `correct-mseed`、`correct-archive` 或 `correct-zne` 后加上 `--format sac -o 新目录`，即可直接输出 SAC 波形。每个连续段有独立文件，三分量输出 `Z`、`N`、`E`，分别表示向上、真北和正东。文件附有台网、台站、位置码、UTC 与朝向，目录内的 `manifest.json` 记录频带、渐变比例、原始时间边界及导出时间误差。
+在 `correct-mseed`、`correct-archive`、`correct-zne` 或 `correct-zne-archive` 后加上 `--format sac -o 新目录`，即可直接输出 SAC 波形。每个连续段有独立文件，三分量输出 `Z`、`N`、`E`，分别表示向上、真北和正东。文件附有台网、台站、位置码、UTC 与朝向，目录内的 `manifest.json` 记录频带、渐变比例、原始时间边界及导出时间误差。
 
 ```sh
 node bin/stationresp.cjs correct-zne tests/reference/zne/anmo.xml --input tests/reference/zne/anmo.mseed --channels IU.ANMO.00.BH1,IU.ANMO.00.BH2,IU.ANMO.00.BHZ --from 2010-02-27T06:52:00Z --until 2010-02-27T06:55:00Z --band 0.02,0.04,4,8 --format sac -o maule-sac
@@ -159,6 +175,8 @@ let velocity = @archive.calibrate(
 
 处理三分量时用 `parse_oriented` 读取安装方位和倾角，再把三个通道交给 `calibrate_zne`。输入顺序可任意排列，结果的 `times`、`up`、`north`、`east` 四个数组逐项对应。
 
+处理断续的三分量档案时，将下面的函数换为 `@archive.calibrate_zne_archive`，即可得到按 UTC 排序的 `Array[ZneTrace]`。同样的参数传给 `@archive.calibrate_zne_archive_sac` 可取得 `Array[SacFile]`，每段三个文件按 Z、N、E 排列。两个分段接口都按共同覆盖范围计算，不接受 `context_seconds`。
+
 ```moonbit
 let oriented = @station.parse_oriented(xml).unwrap()
 let motion = @archive.calibrate_zne(
@@ -184,6 +202,7 @@ python tests/reference_check.py
 python tests/waveform_reference.py
 python tests/mseed_reference.py
 python tests/zne_reference.py
+python tests/zne_archive_reference.py
 python tests/archive_reference.py
 python tests/sac_reference.py
 python tests/context_reference.py

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Download public archives (e.g. v0.8.0); the selected ref must contain the same version and CJS core'
+        description: 'Download public archives (e.g. v0.9.0); the selected ref must contain the same version and CJS core'
         required: false
         default: ''
 
@@ -82,6 +82,7 @@ jobs:
       - run: python tests/waveform_reference.py
       - run: python tests/mseed_reference.py
       - run: python tests/zne_reference.py
+      - run: python tests/zne_archive_reference.py
       - run: python tests/archive_reference.py
       - run: python tests/sac_reference.py
       - run: python tests/context_reference.py

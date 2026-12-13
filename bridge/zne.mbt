@@ -40,10 +40,44 @@ pub fn correct_zne(
       recorded_unit~,
     ),
   )
+  to_js_zne(trace)
+}
+
+///|
+fn to_js_zne(trace : @archive.ZneTrace) -> JsZneTrace {
   js_zne_trace(
     FixedArray::from_array(trace.times),
     FixedArray::from_array(trace.up),
     FixedArray::from_array(trace.north),
     FixedArray::from_array(trace.east),
   )
+}
+
+///|
+#export_name("correctZneArchive")
+pub fn correct_zne_archive(
+  xml : String,
+  data : Bytes,
+  sources : FixedArray[String],
+  band : FixedArray[Double],
+  unit : String,
+  taper : Double,
+  start : String,
+  end : String,
+  recorded_unit : String,
+) -> FixedArray[JsZneTrace] {
+  let traces = require_ok(
+    @archive.calibrate_zne_archive(
+      require_ok(@resp.parse_oriented(xml)),
+      data,
+      Array::makei(sources.length(), i => sources[i]),
+      band_corners(band),
+      from?=optional_text(start),
+      until?=optional_text(end),
+      motion=motion(unit),
+      taper_fraction=taper,
+      recorded_unit~,
+    ),
+  )
+  FixedArray::from_array(traces.map(to_js_zne))
 }

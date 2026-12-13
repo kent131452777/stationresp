@@ -18,6 +18,7 @@ Usage: stationresp COMMAND STATION.xml [options]
   correct-wave      Remove instrument response from a timestamped count series
   correct-mseed     Calibrate a channel directly from a miniSEED 2 or 3 archive
   correct-archive   Calibrate all sources, splitting at gaps and response changes
+  correct-zne-archive  Calibrate each common continuous Z/N/E segment in UTC order
   correct-zne       Calibrate three sensor axes to geographic up, north and east
 
 Selection: --id NET.STA.LOC.CHA (or FDSN source ID), --time ISO-8601
@@ -37,9 +38,10 @@ Context:   correct-mseed and correct-zne accept --context SECONDS (default 0).
            With --from and --until, calibrate that much real data on each side,
            then output only [from, until). Missing context is an error.
 ZNE:       --channels ID1,ID2,ID3 from the same station and location, in any order.
+           correct-zne-archive splits at gaps, recorder or response changes.
            Uses their overlapping samples. Choose displacement, velocity or acceleration.
 Output:    -o, --output FILE (default stdout). STATION.xml may also be -.
-SAC:       correct-mseed, correct-archive and correct-zne accept --format sac
+SAC:       All miniSEED correction commands accept --format sac
            with -o NEW_DIRECTORY. Default --format csv writes SI values.
            SAC v6 stores nm, nm/s or nm/s^2 and includes a processing manifest.
 `;
@@ -55,6 +57,7 @@ const optionsByCommand = {
   'correct-wave': ['input', 'unit', 'input-unit', 'band', 'taper'],
   'correct-mseed': ['input', 'unit', 'input-unit', 'band', 'taper', 'id', 'from', 'until', 'context', 'format'],
   'correct-archive': ['input', 'unit', 'input-unit', 'band', 'taper', 'id', 'from', 'until', 'format'],
+  'correct-zne-archive': ['input', 'unit', 'input-unit', 'band', 'taper', 'channels', 'from', 'until', 'format'],
   'correct-zne': ['input', 'unit', 'input-unit', 'band', 'taper', 'channels', 'from', 'until', 'context', 'format'],
 };
 const decimal = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$/;
@@ -244,6 +247,7 @@ function publishSac(file, files, cmd, opts, version) {
       const id = encodeURIComponent(entry.channel).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
       const name = String(i + 1).padStart(6, '0') + '-' + id + '.sac';
       fs.writeFileSync(path.join(temp, name), data, { flag: 'wx' });
+      if (cmd === 'correct-zne-archive') entry.segment = Math.floor(i / 3) + 1;
       return { file: name, ...entry };
     });
     const motion = opts.get('unit') ?? 'velocity';
@@ -284,7 +288,7 @@ function calibratedWave(cmd, opts, core, xml, unit) {
   const band = Float64Array.from(numbers(required(opts, 'band'), 'band corner'));
   const taper = opts.has('taper') ? number(opts.get('taper'), 'taper fraction') : 0.05;
   const recordedUnit = opts.get('input-unit') ?? 'counts';
-  if (cmd === 'correct-mseed' || cmd === 'correct-archive' || cmd === 'correct-zne') {
+  if (cmd !== 'correct-wave') {
     for (const key of ['id', 'from', 'until']) {
       if (opts.has(key) && !opts.get(key).trim()) throw Error('empty value for --' + key);
     }
@@ -292,30 +296,28 @@ function calibratedWave(cmd, opts, core, xml, unit) {
     const until = opts.get('until') ?? '';
     const context = contextSeconds(opts.get('context'));
     const sac = opts.get('format') === 'sac';
-    if (cmd === 'correct-zne') {
+    if (cmd === 'correct-zne' || cmd === 'correct-zne-archive') {
       const ids = required(opts, 'channels')
         .split(',')
         .map((id) => id.trim());
       if (ids.length !== 3 || ids.some((id) => !id))
         throw Error('--channels requires three nonempty channel IDs');
-      const trace = (sac ? core.correctZneSac : core.correctZne)(
-        xml,
-        readBytes(input),
-        ids,
-        band,
-        unit,
-        taper,
-        from,
-        until,
-        recordedUnit,
-        context,
-      );
-      if (sac) return trace;
+      const split = cmd === 'correct-zne-archive';
+      const args = [xml, readBytes(input), ids, band, unit, taper, from, until, recordedUnit];
+      const result = split
+        ? (sac ? core.correctZneArchiveSac : core.correctZneArchive)(...args)
+        : (sac ? core.correctZneSac : core.correctZne)(...args, context);
+      if (sac) return result;
       const suffix = { displacement: 'm', velocity: 'm_s', acceleration: 'm_s2' }[unit];
-      return csv([
-        ['time_utc', 'up_' + suffix, 'north_' + suffix, 'east_' + suffix],
-        ...trace.times.map((time, i) => [time, trace.up[i], trace.north[i], trace.east[i]]),
-      ]);
+      const rows = [[...(split ? ['segment'] : []), 'time_utc', 'up_' + suffix, 'north_' + suffix, 'east_' + suffix]];
+      for (const [index, trace] of (split ? result : [result]).entries()) {
+        for (let i = 0; i < trace.times.length; i++) {
+          const row = [trace.times[i], trace.up[i], trace.north[i], trace.east[i]];
+          if (split) row.unshift(index + 1);
+          rows.push(row);
+        }
+      }
+      return csv(rows);
     }
     const args = [
       xml,
@@ -462,7 +464,7 @@ function main(argv, core, version, licenses) {
     ];
     result = csv([columns, ...checked.map((row) => columns.map((k) => row[k]))]);
     if (checked.some((r) => !r.passed)) process.exitCode = 2;
-  } else if (['correct-wave', 'correct-mseed', 'correct-archive', 'correct-zne'].includes(cmd)) {
+  } else if (['correct-wave', 'correct-mseed', 'correct-archive', 'correct-zne', 'correct-zne-archive'].includes(cmd)) {
     result = calibratedWave(cmd, opts, core, xml, unit);
   } else {
     let fsamples, values;

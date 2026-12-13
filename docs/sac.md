@@ -9,6 +9,8 @@ node bin/stationresp.cjs correct-archive recordings/stations.xml --input recordi
 
 这个缺测案例生成四个 `.sac` 文件和 `manifest.json`。文件名由唯一顺序号和经过转义的点分通道名组成，依次按原始源标识及起始 UTC 排列。清单列出每个文件的原始来源、样点数、实际采样率、原始首末 UTC 和最大时间偏差，并保存本次命令的频带、渐变比例、单位、选择范围和 `processing.context_seconds` 余量秒数。全部文件在临时目录内写完后再提交输出目录，已存在的目标会报错。
 
+`correct-zne-archive` 为每个共同连续段写出 Z、N、E 三个文件。清单的 `files[].segment` 从 1 开始递增，与 CSV 的段号一致。按 `segment` 取出三个文件即可分析同一时段的地理分量。用 `python tests/zne_archive_reference.py --obspy` 可核对[两个断测示例](../tests/reference/zne-archive/)的 18 个 SAC 文件和 18,348 个速度值。
+
 导出连续事件片段时，`correct-mseed` 和 `correct-zne` 可加 `--from`、`--until`、`--context 30`。去响应使用前后各 30 秒真实波形，SAC 只保存原始选择区间，`NPTS`、参考时刻、`B`、`E` 和清单的首末时间都以截取后的数据为准。[事件窗口](response.md#事件窗口与真实余量)
 
 ## 数值和头段

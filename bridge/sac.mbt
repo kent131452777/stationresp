@@ -99,3 +99,33 @@ pub fn correct_zne_sac(
     ),
   )
 }
+
+///|
+#export_name("correctZneArchiveSac")
+pub fn correct_zne_archive_sac(
+  xml : String,
+  data : Bytes,
+  sources : FixedArray[String],
+  band : FixedArray[Double],
+  unit : String,
+  taper : Double,
+  start : String,
+  end : String,
+  recorded_unit : String,
+) -> FixedArray[JsSacFile] {
+  sac_files(
+    require_ok(
+      @archive.calibrate_zne_archive_sac(
+        require_ok(@resp.parse_oriented(xml)),
+        data,
+        Array::makei(sources.length(), i => sources[i]),
+        band_corners(band),
+        from?=optional_text(start),
+        until?=optional_text(end),
+        motion=motion(unit),
+        taper_fraction=taper,
+        recorded_unit~,
+      ),
+    ),
+  )
+}
