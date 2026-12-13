@@ -138,6 +138,144 @@ test "ZNE archive preserves valid clock endpoints and rejects late component dri
 }
 
 ///|
+test "ZNE archive and strict mode compare all three rates after record boundaries" {
+  let axes = zne_axes()
+  let band = { ..archive_band, high_stop: 1.9, }
+  let common = axis_run(0, 0, 2) + axis_run(1, 0, 1) + axis_run(2, 0, 1)
+  let different = common +
+    packet(1, sid=zne_ids[1], rate=4.0000001) +
+    packet(1, rate=3.9999999)
+  err_has(
+    calibrate_zne_archive(
+      axes,
+      different,
+      zne_ids,
+      band,
+      from="2020-01-01T00:00:01Z",
+    ),
+    "rate",
+  )
+  err_has(calibrate_zne_archive(axes, different, zne_ids, band), "rate")
+  err_has(calibrate_zne(axes, different, zne_ids, band), "rate")
+  let mixed = common +
+    packet(1, sid=zne_ids[1], rate=4.0000001) +
+    packet(1, rate=-0.25)
+  let runs = successful(calibrate_zne_archive(axes, mixed, zne_ids, band))
+  assert_eq(runs.length(), 1)
+  assert_eq(runs[0].times.length(), 8)
+  assert_eq(
+    runs[0].north,
+    successful(calibrate_zne(axes, mixed, zne_ids, band)).north,
+  )
+}
+
+///|
+test "ZNE archive keeps both low-rate endpoints after a high-rate epoch" {
+  let when = "2020-01-01T00:00:01Z"
+  let axes = zne_axes()
+  let before = axes.map(a => {
+    ..a,
+    channel: {
+      ..a.channel,
+      sample_rate: Some(100000),
+      epoch: { start: None, end: Some(when), },
+    },
+  })
+  let after = axes.map(a => {
+    ..a,
+    channel: {
+      ..a.channel,
+      sample_rate: Some(10000),
+      epoch: { start: Some(when), end: None, },
+    },
+  })
+  let mut raw = b""
+  for i, sid in zne_ids {
+    raw = raw +
+      zne_record(sid, 0, 0, Array::makei(16, i => i), rate=100000) +
+      packet(1, sid~, rate=10000, fraction=[2000, 4000, 0][i])
+  }
+  let band = { ..archive_band, high_pass: 4000, high_stop: 5000, }
+  let data = successful(
+    calibrate_zne_archive(before + after, raw, zne_ids, band),
+  )
+  assert_eq(data.map(t => t.times.length()), [16, 4])
+  assert_eq(data[1].times[3], "2020-01-01T00:00:01.000302000Z")
+}
+
+///|
+test "ZNE archive never hides missing metadata when a dotted selector uses an explicit source" {
+  let axes = zne_axes()
+  let id = zne_ids[0]
+  let names = ["XX.LAB.00.BH1", zne_ids[1], station_id]
+  let first = "2020-01-01T00:00:00.75Z"
+  let second = "2020-01-01T00:00:02Z"
+  let old = {
+    ..axes[0],
+    channel: {
+      ..axes[0].channel,
+      source_id: Some(id),
+      epoch: { start: None, end: Some(first), },
+    },
+  }
+  let new = {
+    ..axes[0],
+    channel: {
+      ..axes[0].channel,
+      source_id: Some(id),
+      epoch: { start: Some(second), end: None, },
+    },
+  }
+  let incomplete = [old, new, axes[1], axes[2]]
+  let others = axis_run(1, 0, 3) + axis_run(2, 0, 3)
+  let alternate = {
+    ..old,
+    channel: {
+      ..old.channel,
+      station: "AWAY",
+      epoch: { start: Some("2020-01-01T00:00:01Z"), end: Some(second), },
+    },
+  }
+  for
+    a in [
+      axis_run(0, 0, 3),
+      zne_record(id, 0, 0, [1, 0, -1, 2, 1, 0, -1, 2, 1, 0, -1, 2]),
+    ] {
+    let raw = a + others
+    let valid = successful(
+      calibrate_zne_archive(incomplete + [alternate], raw, names, archive_band),
+    )
+    assert_eq(valid.map(r => r.times.length()), [4, 4])
+    err_has(
+      calibrate_zne_archive(incomplete, raw, zne_ids, archive_band),
+      "epoch",
+    )
+    err_has(
+      calibrate_zne_archive(incomplete, raw, names, archive_band),
+      "epoch",
+    )
+    let channels = incomplete.map(o => o.channel)
+    err_has(
+      calibrate_archive(channels, raw, archive_band, source_id=names[0]),
+      "epoch",
+    )
+    err_has(
+      calibrate_sac(
+        incomplete,
+        raw,
+        archive_band,
+        source_id=names[0],
+        split=true,
+      ),
+      "epoch",
+    )
+    let report = successful(inspect_archive(channels, raw, source_id=names[0]))
+    assert_true(report.has_errors)
+    assert_eq(report.sample_count, 12L)
+  }
+}
+
+///|
 test "ZNE archive rejects ambiguous selectors, incompatible grids and isolated common samples" {
   let raw = axis_run(0, 0, 1) + axis_run(1, 0, 1)
   let axes = zne_axes()

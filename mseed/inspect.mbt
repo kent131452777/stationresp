@@ -289,8 +289,7 @@ pub fn inspect_archive(
         [source_id],
         lo,
         hi,
-        resolve_owner=false,
-        retain_metadata_errors=true,
+        ownership=AfterEpochCuts,
       )[0]
     let by_source : Map[String, Array[Segment]] = Map([])
     for s in selection.segments {
@@ -318,8 +317,9 @@ pub fn inspect_archive(
         let pieces = split_epochs(record, cuts).filter(piece => {
           // Resolve a shared endpoint in favor of its opening alias. An
           // unresolved owner stays visible so its metadata error is reported.
-          selection.owns(channels, piece, true) catch {
-            _ => true
+          match @station.select(channels, id, piece.first_time.to_utc()) {
+            Ok(c) => selection.matches_owner(id, c)
+            Err(_) => true
           }
         })
         if pieces.is_empty() {

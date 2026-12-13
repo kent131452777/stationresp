@@ -70,7 +70,7 @@ pub fn calibrate_sac(
         [source_id],
         window.from,
         window.until,
-        resolve_owner=!split,
+        ownership=if split { AfterEpochCuts } else { Immediate },
       )[0]
     let groups = if split {
       continuous_groups(channels, selection)

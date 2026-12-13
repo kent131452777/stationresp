@@ -234,6 +234,22 @@ test('correct-zne-archive joins actual clocks from binary stdin and numbers SAC 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('correct-zne-archive reports the missing middle minute of an explicitly named sensor', () => {
+  const source = 'FDSN:IU_ANMO_00_B_H_1';
+  const xml = readFileSync(zneXml, 'utf8').replace(/<Channel code="BH1"[\s\S]*?<\/Channel>/, block => {
+    const named = block.replace('<Channel ', '<Channel sourceID="' + source + '" ');
+    return named.replace(/endDate="[^"]*"/, 'endDate="2010-02-27T06:53:00Z"') +
+      named.replace(/startDate="[^"]*"/, 'startDate="2010-02-27T06:54:00Z"');
+  });
+  for (const ids of [zneIds, zneIds.replace('IU.ANMO.00.BH1', source)]) {
+    const result = run(['correct-zne-archive', '-', '--input', zneSeed, '--channels', ids,
+      '--band', '0.02,0.04,4,8'], xml);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /no matching channel epoch.*06:53/);
+    assert.equal(result.stdout, '');
+  }
+});
+
 test('correct-zne-archive has no partial output on a late isolated sample or duplicate record', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'stationresp-late-'));
   try {

@@ -73,9 +73,6 @@ fn continuous_groups(
     let mut owner : @station.Channel? = None
     for record in by_source[id] {
       for piece in split_epochs(record, cuts) {
-        if !selection.owns(channels, piece, true) {
-          continue
-        }
         let c = checked(
           @station.select_window(
             channels,
@@ -84,6 +81,9 @@ fn continuous_groups(
             piece.last_time.to_utc(),
           ),
         )
+        if !selection.matches_owner(id, c) {
+          continue
+        }
         if !group.is_empty() {
           let previous = group[group.length() - 1]
           check_sample_order(previous, piece)
@@ -147,7 +147,7 @@ pub fn calibrate_archive(
         [source_id],
         lo,
         hi,
-        resolve_owner=false,
+        ownership=AfterEpochCuts,
       )[0]
     let groups = continuous_groups(channels, selection)
     Ok(

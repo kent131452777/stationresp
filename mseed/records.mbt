@@ -271,6 +271,27 @@ fn ArchiveSelection::owns(
 }
 
 ///|
+// A batch must distinguish a known recorder move from a hole in the
+// response metadata. Decide ownership only after splitting the record.
+priv enum OwnerResolution {
+  Immediate
+  CommonWindow
+  AfterEpochCuts
+}
+
+///|
+fn ArchiveSelection::matches_owner(
+  self : ArchiveSelection,
+  id : String,
+  channel : @station.Channel,
+) -> Bool {
+  match self.wanted {
+    None => true
+    Some(name) => name == id || name == @station.channel_id(channel)
+  }
+}
+
+///|
 // Scan and validate each archive record once, even when several selectors
 // match it. Decoding numeric payloads waits until the FFT window is known.
 fn select_segments(
@@ -279,8 +300,7 @@ fn select_segments(
   wanted : Array[String?],
   from : @epoch.UtcInstant?,
   until : @epoch.UtcInstant?,
-  resolve_owner~ : Bool = true,
-  retain_metadata_errors~ : Bool = false,
+  ownership~ : OwnerResolution = Immediate,
 ) -> Array[ArchiveSelection] raise ArchiveError {
   guard !data.is_empty() else { raise Invalid("empty miniSEED archive") }
   if from is Some(lo) && until is Some(hi) && lo > hi {
@@ -316,15 +336,8 @@ fn select_segments(
       }
       if selected is Some(s) {
         for selection in matches {
-          let owned = selection.owns(channels, s, resolve_owner) catch {
-            Invalid(message) =>
-              if retain_metadata_errors {
-                true
-              } else {
-                raise Invalid(message)
-              }
-          }
-          if owned {
+          if ownership is AfterEpochCuts ||
+            selection.owns(channels, s, ownership is Immediate) {
             selection.segments.push(s)
           }
         }

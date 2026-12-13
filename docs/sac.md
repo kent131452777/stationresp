@@ -29,7 +29,7 @@ SAC 头段标识最多容纳八个可打印 ASCII 字符。空位置码可以正
 
 ## MoonBit 接口
 
-导入 `kent131452777/stationresp/mseed` 后使用 `calibrate_sac(oriented, bytes, band, split=true)` 可一次完成分段、校准和编码。省略 `split` 时要求单一连续通道。三分量使用 `calibrate_zne_sac(oriented, bytes, sources, band)`，返回顺序为 Z、N、E。`oriented` 由主包的 `parse_oriented` 得到。两者的返回值均为 `Result[Array[SacFile], String]`，文件字节由调用方保存。
+导入 `kent131452777/stationresp/mseed` 后使用 `calibrate_sac(oriented, bytes, band, split=true)` 可一次完成分段、校准和编码。省略 `split` 时要求单一连续通道。三分量使用 `calibrate_zne_sac(oriented, bytes, sources, band)`，返回顺序为 Z、N、E。需要分段时调用 `calibrate_zne_archive_sac(oriented, bytes, sources, band)`，按 UTC 先后返回每段的 Z、N、E 三个文件，分段接口不接受 `context_seconds`。`oriented` 由主包的 `parse_oriented` 得到。三个接口的返回值均为 `Result[Array[SacFile], String]`，文件字节由调用方保存。
 
 已有物理量数组时，可单独导入 `kent131452777/stationresp/sac`，调用 `encode(header, times, values, motion)`。`Header` 包含台网、台站、位置、通道、实际采样率，以及可选的 `azimuth` 和 `dip`。`values` 使用 SI 单位，返回的 `Encoded` 包含 `data` 和 `max_time_error_seconds`。
 

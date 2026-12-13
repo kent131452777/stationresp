@@ -59,6 +59,7 @@ fn clock_tolerance_ns(rate : Double) -> Double {
 ///|
 fn common_segments(
   streams : Array[Array[Segment]],
+  mixed_rates~ : Bool = false,
 ) -> Array[Array[Segment]] raise ArchiveError {
   let mut latest = streams[0][0]
   let mut earliest_end = last_sample(streams[0])
@@ -76,7 +77,17 @@ fn common_segments(
       "the three waveform streams need at least two samples of overlap",
     )
   }
-  let (from, until) = zne_bounds(latest, earliest_end)
+  // Before the archive is split, its last sample may have a different
+  // rate from its first. Keep the widest admissible pair of clock offsets
+  // here. The actual per-group bounds and sample checks run afterwards.
+  let (from, until) = if mixed_rates {
+    (
+      latest.first_time.shift_ns(-4000L).to_option(),
+      earliest_end.shift_ns(4001L).to_option(),
+    )
+  } else {
+    zne_bounds(latest, earliest_end)
+  }
   streams.map(stream => clip_segments(stream, from, until))
 }
 
@@ -225,6 +236,7 @@ fn zne_input(
   until : String?,
   context_seconds : Double,
   motion : @station.Motion,
+  ownership~ : OwnerResolution = CommonWindow,
 ) -> (Array[@station.Channel], EventWindow, Array[ArchiveSelection]) raise ArchiveError {
   guard sources.length() == 3 && sources.every(s => !s.trim().is_empty()) else {
     raise Invalid("ZNE calibration requires three explicit source IDs")
@@ -242,9 +254,45 @@ fn zne_input(
     sources.map(s => Some(s)),
     window.from,
     window.until,
-    resolve_owner=false,
+    ownership~,
   )
   (channels, window, selections)
+}
+
+///|
+// Compare the actual record rates on every shared slice. Two different
+// binary64 frequencies can both round to the same initial binary32 rate.
+// Sample counts, not record indexes, align differently packetized axes.
+fn check_component_rates(
+  a : Array[Segment],
+  b : Array[Segment],
+) -> Unit raise ArchiveError {
+  let mut i = 0
+  let mut j = 0
+  let mut a_end = a[0].end - a[0].first
+  let mut b_end = b[0].end - b[0].first
+  while i < a.length() && j < b.length() {
+    let x = frequency(a[i].record.header.rate)
+    let y = frequency(b[j].record.header.rate)
+    guard same_frequency(x, y) else {
+      raise Invalid(
+        "component sample rates differ: \{x} and \{y} Hz at miniSEED bytes \{a[i].byte_offset} and \{b[j].byte_offset}",
+      )
+    }
+    let stop = a_end.min(b_end)
+    if a_end == stop {
+      i += 1
+      if i < a.length() {
+        a_end += a[i].end - a[i].first
+      }
+    }
+    if b_end == stop {
+      j += 1
+      if j < b.length() {
+        b_end += b[j].end - b[j].first
+      }
+    }
+  }
 }
 
 ///|
@@ -270,6 +318,9 @@ fn calibrate_zne_window(
       )
     }
     window.check_coverage(trace, segments)
+    for previous in clipped[:i] {
+      check_component_rates(previous, segments)
+    }
     traces.push(trace)
   }
   traces.sort_by_key(t => @station.channel_id(t.channel))
@@ -293,13 +344,6 @@ fn calibrate_zne_window(
         other.source_id == previous.source_id {
         raise Invalid(
           "ZNE calibration requires three distinct waveform channels",
-        )
-      }
-      // Test all pairs. Two distinct double rates can round to the same
-      // binary32 value stored on the third component.
-      guard same_frequency(previous.rate, other.rate) else {
-        raise Invalid(
-          "component sample rates differ: \{previous.rate} and \{other.rate} Hz",
         )
       }
     }

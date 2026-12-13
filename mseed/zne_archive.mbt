@@ -62,9 +62,16 @@ fn calibrated_zne_archive(
   recorded_unit : String,
 ) -> Array[(ZneTrace, @station.Channel, Double)] raise ArchiveError {
   let (channels, window, selections) = zne_input(
-    inventory, data, sources, from, until, 0.0, motion,
+    inventory,
+    data,
+    sources,
+    from,
+    until,
+    0.0,
+    motion,
+    ownership=AfterEpochCuts,
   )
-  let span = common_segments(selections.map(s => s.segments))
+  let span = common_segments(selections.map(s => s.segments), mixed_rates=true)
   let groups = Array::makei(3, i => {
     axis_groups(channels, { ..selections[i], segments: span[i], })
   })
