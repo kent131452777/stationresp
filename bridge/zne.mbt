@@ -25,6 +25,7 @@ pub fn correct_zne(
   end : String,
   recorded_unit : String,
   context_seconds : Double,
+  extra_inputs : FixedArray[Bytes],
 ) -> JsZneTrace {
   let trace = require_ok(
     @archive.calibrate_zne(
@@ -38,6 +39,7 @@ pub fn correct_zne(
       motion=motion(unit),
       taper_fraction=taper,
       recorded_unit~,
+      extra_inputs=input_buffers(extra_inputs),
     ),
   )
   to_js_zne(trace)
@@ -65,6 +67,7 @@ pub fn correct_zne_archive(
   start : String,
   end : String,
   recorded_unit : String,
+  extra_inputs : FixedArray[Bytes],
 ) -> FixedArray[JsZneTrace] {
   let traces = require_ok(
     @archive.calibrate_zne_archive(
@@ -77,6 +80,7 @@ pub fn correct_zne_archive(
       motion=motion(unit),
       taper_fraction=taper,
       recorded_unit~,
+      extra_inputs=input_buffers(extra_inputs),
     ),
   )
   FixedArray::from_array(traces.map(to_js_zne))

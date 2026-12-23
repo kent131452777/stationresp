@@ -43,6 +43,7 @@ fn sac_file(
 /// Calibrate and encode SAC files using each trace's actual FFT sample rate.
 /// With `split=true`, use the same gap/response/rate groups as calibrate_archive.
 /// Otherwise require a single continuous source, as calibrate does.
+/// Each buffer in `extra_inputs` must contain complete records. All inputs share one timeline.
 pub fn calibrate_sac(
   inventory : Array[@station.OrientedChannel],
   data : Bytes,
@@ -55,6 +56,7 @@ pub fn calibrate_sac(
   motion~ : @station.Motion = Velocity,
   taper_fraction~ : Double = 0.05,
   recorded_unit~ : String = "counts",
+  extra_inputs~ : Array[Bytes] = [],
 ) -> Result[Array[SacFile], String] {
   try {
     guard !split || context_seconds == 0.0 else {
@@ -65,6 +67,7 @@ pub fn calibrate_sac(
     let channels = inventory.map(e => e.channel)
     let window = EventWindow::new(from, until, context_seconds)
     let selection = select_segments(
+        extra_inputs~,
         data,
         channels,
         [source_id],
@@ -115,6 +118,7 @@ pub fn calibrate_sac(
 ///|
 /// Encode calibrated geographic up/north/east as three SAC files, with channel
 /// names Z/N/E and geographic CMPAZ/CMPINC, retaining station and location.
+/// Each buffer in `extra_inputs` must contain complete records. All inputs share one timeline.
 pub fn calibrate_zne_sac(
   inventory : Array[@station.OrientedChannel],
   data : Bytes,
@@ -126,10 +130,12 @@ pub fn calibrate_zne_sac(
   motion~ : @station.Motion = Velocity,
   taper_fraction~ : Double = 0.05,
   recorded_unit~ : String = "counts",
+  extra_inputs~ : Array[Bytes] = [],
 ) -> Result[Array[SacFile], String] {
   try {
     let (trace, c, rate) = checked(
       calibrated_zne(
+        extra_inputs~,
         inventory,
         data,
         sources,
@@ -183,6 +189,7 @@ fn zne_sac_files(
 ///|
 /// Encode each continuous common window as a Z, N, E triplet in UTC order.
 /// A failure in any component or window returns an error for the whole batch.
+/// Each buffer in `extra_inputs` must contain complete records. All inputs share one timeline.
 pub fn calibrate_zne_archive_sac(
   inventory : Array[@station.OrientedChannel],
   data : Bytes,
@@ -193,10 +200,20 @@ pub fn calibrate_zne_archive_sac(
   motion~ : @station.Motion = Velocity,
   taper_fraction~ : Double = 0.05,
   recorded_unit~ : String = "counts",
+  extra_inputs~ : Array[Bytes] = [],
 ) -> Result[Array[SacFile], String] {
   try {
     let segments = calibrated_zne_archive(
-      inventory, data, sources, band, from, until, motion, taper_fraction, recorded_unit,
+      extra_inputs~,
+      inventory,
+      data,
+      sources,
+      band,
+      from,
+      until,
+      motion,
+      taper_fraction,
+      recorded_unit,
     )
     let files : Array[SacFile] = []
     for (trace, c, rate) in segments {

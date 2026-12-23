@@ -40,6 +40,17 @@ extern "js" fn context_default(value : Double) -> Double =
   #| value => value === undefined ? 0 : value
 
 ///|
+// Keep the original positional exports callable without additional buffers.
+extern "js" fn extras_default(value : FixedArray[Bytes]) -> FixedArray[Bytes] =
+  #| value => value === undefined ? [] : value
+
+///|
+fn input_buffers(value : FixedArray[Bytes]) -> Array[Bytes] {
+  let inputs = extras_default(value)
+  Array::makei(inputs.length(), i => inputs[i])
+}
+
+///|
 #export_name("correctMseed")
 pub fn correct_mseed(
   xml : String,
@@ -52,6 +63,7 @@ pub fn correct_mseed(
   end : String,
   recorded_unit : String,
   context_seconds : Double,
+  extra_inputs : FixedArray[Bytes],
 ) -> JsTrace {
   let trace = require_ok(
     @archive.calibrate(
@@ -65,6 +77,7 @@ pub fn correct_mseed(
       motion=motion(unit),
       taper_fraction=taper,
       recorded_unit~,
+      extra_inputs=input_buffers(extra_inputs),
     ),
   )
   js_trace(
@@ -86,6 +99,7 @@ pub fn correct_archive(
   start : String,
   end : String,
   recorded_unit : String,
+  extra_inputs : FixedArray[Bytes],
 ) -> FixedArray[JsTrace] {
   let traces = require_ok(
     @archive.calibrate_archive(
@@ -98,6 +112,7 @@ pub fn correct_archive(
       motion=motion(unit),
       taper_fraction=taper,
       recorded_unit~,
+      extra_inputs=input_buffers(extra_inputs),
     ),
   )
   FixedArray::from_array(

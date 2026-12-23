@@ -4,29 +4,29 @@ package "kent131452777/stationresp/bridge"
 // Values
 pub fn compare(String, String, String, FixedArray[Double], String, Double, Double, Double) -> String
 
-pub fn correct_archive(String, Bytes, FixedArray[Double], String, Double, String, String, String, String) -> FixedArray[JsTrace]
+pub fn correct_archive(String, Bytes, FixedArray[Double], String, Double, String, String, String, String, FixedArray[Bytes]) -> FixedArray[JsTrace]
 
-pub fn correct_mseed(String, Bytes, FixedArray[Double], String, Double, String, String, String, String, Double) -> JsTrace
+pub fn correct_mseed(String, Bytes, FixedArray[Double], String, Double, String, String, String, String, Double, FixedArray[Bytes]) -> JsTrace
 
-pub fn correct_sac(String, Bytes, FixedArray[Double], String, Double, String, String, String, String, Bool, Double) -> FixedArray[JsSacFile]
+pub fn correct_sac(String, Bytes, FixedArray[Double], String, Double, String, String, String, String, Bool, Double, FixedArray[Bytes]) -> FixedArray[JsSacFile]
 
 pub fn correct_spectrum(String, String, String, FixedArray[Double], FixedArray[Double], String, String) -> FixedArray[Double]
 
 pub fn correct_wave(String, String, String, FixedArray[Double], FixedArray[Double], String, Double, String) -> FixedArray[Double]
 
-pub fn correct_zne(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String, Double) -> JsZneTrace
+pub fn correct_zne(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String, Double, FixedArray[Bytes]) -> JsZneTrace
 
-pub fn correct_zne_archive(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String) -> FixedArray[JsZneTrace]
+pub fn correct_zne_archive(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String, FixedArray[Bytes]) -> FixedArray[JsZneTrace]
 
-pub fn correct_zne_archive_sac(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String) -> FixedArray[JsSacFile]
+pub fn correct_zne_archive_sac(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String, FixedArray[Bytes]) -> FixedArray[JsSacFile]
 
-pub fn correct_zne_sac(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String, Double) -> FixedArray[JsSacFile]
+pub fn correct_zne_sac(String, Bytes, FixedArray[String], FixedArray[Double], String, Double, String, String, String, Double, FixedArray[Bytes]) -> FixedArray[JsSacFile]
 
 pub fn describe(String, String, String) -> String
 
 pub fn evaluate(String, String, String, FixedArray[Double], String) -> FixedArray[Double]
 
-pub fn inspect_mseed(String, Bytes, String, String, String, String) -> String
+pub fn inspect_mseed(String, Bytes, String, String, String, String, FixedArray[Bytes]) -> String
 
 pub fn inventory(String) -> String
 

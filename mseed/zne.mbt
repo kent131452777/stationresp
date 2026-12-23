@@ -210,10 +210,18 @@ fn calibrated_zne(
   motion~ : @station.Motion = Velocity,
   taper_fraction~ : Double = 0.05,
   recorded_unit~ : String = "counts",
+  extra_inputs~ : Array[Bytes] = [],
 ) -> Result[(ZneTrace, @station.Channel, Double), String] {
   try {
     let (channels, window, selections) = zne_input(
-      inventory, data, sources, from, until, context_seconds, motion,
+      extra_inputs~,
+      inventory,
+      data,
+      sources,
+      from,
+      until,
+      context_seconds,
+      motion,
     )
     let clipped = shared_selection(selections, channels)
     Ok(
@@ -237,6 +245,7 @@ fn zne_input(
   context_seconds : Double,
   motion : @station.Motion,
   ownership~ : OwnerResolution = CommonWindow,
+  extra_inputs~ : Array[Bytes] = [],
 ) -> (Array[@station.Channel], EventWindow, Array[ArchiveSelection]) raise ArchiveError {
   guard sources.length() == 3 && sources.every(s => !s.trim().is_empty()) else {
     raise Invalid("ZNE calibration requires three explicit source IDs")
@@ -249,6 +258,7 @@ fn zne_input(
   let window = EventWindow::new(from, until, context_seconds)
   let channels = inventory.map(entry => entry.channel)
   let selections = select_segments(
+    extra_inputs~,
     data,
     channels,
     sources.map(s => Some(s)),
@@ -383,6 +393,7 @@ fn calibrate_zne_window(
 ///|
 /// Calibrate the common sample window and rotate to geographic SI motion.
 /// Positive context expands both bounds for calibration and crops the result.
+/// Each buffer in `extra_inputs` must contain complete records. All inputs share one timeline.
 pub fn calibrate_zne(
   inventory : Array[@station.OrientedChannel],
   data : Bytes,
@@ -394,8 +405,10 @@ pub fn calibrate_zne(
   motion~ : @station.Motion = Velocity,
   taper_fraction~ : Double = 0.05,
   recorded_unit~ : String = "counts",
+  extra_inputs~ : Array[Bytes] = [],
 ) -> Result[ZneTrace, String] {
   calibrated_zne(
+    extra_inputs~,
     inventory,
     data,
     sources,

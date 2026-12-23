@@ -60,8 +60,10 @@ fn calibrated_zne_archive(
   motion : @station.Motion,
   taper_fraction : Double,
   recorded_unit : String,
+  extra_inputs~ : Array[Bytes] = [],
 ) -> Array[(ZneTrace, @station.Channel, Double)] raise ArchiveError {
   let (channels, window, selections) = zne_input(
+    extra_inputs~,
     inventory,
     data,
     sources,
@@ -160,6 +162,7 @@ fn calibrated_zne_archive(
 /// response boundary splits all three axes before calibration. No gap filling
 /// or resampling. Select samples in [from, until). Any invalid common window,
 /// including one with only one sample, fails the whole batch.
+/// Each buffer in `extra_inputs` must contain complete records. All inputs share one timeline.
 pub fn calibrate_zne_archive(
   inventory : Array[@station.OrientedChannel],
   data : Bytes,
@@ -170,10 +173,20 @@ pub fn calibrate_zne_archive(
   motion~ : @station.Motion = Velocity,
   taper_fraction~ : Double = 0.05,
   recorded_unit~ : String = "counts",
+  extra_inputs~ : Array[Bytes] = [],
 ) -> Result[Array[ZneTrace], String] {
   Ok(
     calibrated_zne_archive(
-      inventory, data, sources, band, from, until, motion, taper_fraction, recorded_unit,
+      extra_inputs~,
+      inventory,
+      data,
+      sources,
+      band,
+      from,
+      until,
+      motion,
+      taper_fraction,
+      recorded_unit,
     ).map(result => result.0),
   ) catch {
     Invalid(message) => Err(message)

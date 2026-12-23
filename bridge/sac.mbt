@@ -48,6 +48,7 @@ pub fn correct_sac(
   recorded_unit : String,
   split : Bool,
   context_seconds : Double,
+  extra_inputs : FixedArray[Bytes],
 ) -> FixedArray[JsSacFile] {
   sac_files(
     require_ok(
@@ -63,6 +64,7 @@ pub fn correct_sac(
         motion=motion(unit),
         taper_fraction=taper,
         recorded_unit~,
+        extra_inputs=input_buffers(extra_inputs),
       ),
     ),
   )
@@ -81,6 +83,7 @@ pub fn correct_zne_sac(
   end : String,
   recorded_unit : String,
   context_seconds : Double,
+  extra_inputs : FixedArray[Bytes],
 ) -> FixedArray[JsSacFile] {
   sac_files(
     require_ok(
@@ -95,6 +98,7 @@ pub fn correct_zne_sac(
         motion=motion(unit),
         taper_fraction=taper,
         recorded_unit~,
+        extra_inputs=input_buffers(extra_inputs),
       ),
     ),
   )
@@ -112,6 +116,7 @@ pub fn correct_zne_archive_sac(
   start : String,
   end : String,
   recorded_unit : String,
+  extra_inputs : FixedArray[Bytes],
 ) -> FixedArray[JsSacFile] {
   sac_files(
     require_ok(
@@ -125,6 +130,7 @@ pub fn correct_zne_archive_sac(
         motion=motion(unit),
         taper_fraction=taper,
         recorded_unit~,
+        extra_inputs=input_buffers(extra_inputs),
       ),
     ),
   )

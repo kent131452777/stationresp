@@ -294,30 +294,19 @@ fn ArchiveSelection::matches_owner(
 ///|
 // Scan and validate each archive record once, even when several selectors
 // match it. Decoding numeric payloads waits until the FFT window is known.
-fn select_segments(
+fn scan_input(
   data : Bytes,
+  base : Int32,
+  selections : Array[ArchiveSelection],
   channels : Array[@station.Channel],
-  wanted : Array[String?],
   from : @epoch.UtcInstant?,
   until : @epoch.UtcInstant?,
-  ownership~ : OwnerResolution = Immediate,
-) -> Array[ArchiveSelection] raise ArchiveError {
-  guard !data.is_empty() else { raise Invalid("empty miniSEED archive") }
-  if from is Some(lo) && until is Some(hi) && lo > hi {
-    raise Invalid("time window end precedes its start")
-  }
-  let explicit_sources = @hashset.HashSet([])
-  for c in channels {
-    if c.source_id is Some(id) {
-      explicit_sources.insert(id)
-    }
-  }
-  let selections = wanted.map(id => {
-    ArchiveSelection::new(channels, id, explicit_sources)
-  })
-  let mut offset = 0
-  while offset < data.length() {
-    let (record, raw) = read_record(data, offset) catch {
+  ownership : OwnerResolution,
+) -> Unit raise ArchiveError {
+  let mut cursor = 0
+  while cursor < data.length() {
+    let offset = base + cursor
+    let (record, raw) = read_record(data, cursor) catch {
       Invalid(message) => raise Invalid("miniSEED byte \{offset}: \{message}")
     }
     let id = record.header.source_id
@@ -343,7 +332,48 @@ fn select_segments(
         }
       }
     }
-    offset += record.byte_length
+    cursor += record.byte_length
+  }
+}
+
+///|
+fn select_segments(
+  data : Bytes,
+  channels : Array[@station.Channel],
+  wanted : Array[String?],
+  from : @epoch.UtcInstant?,
+  until : @epoch.UtcInstant?,
+  extra_inputs~ : Array[Bytes] = [],
+  ownership~ : OwnerResolution = Immediate,
+) -> Array[ArchiveSelection] raise ArchiveError {
+  if from is Some(lo) && until is Some(hi) && lo > hi {
+    raise Invalid("time window end precedes its start")
+  }
+  let explicit_sources = @hashset.HashSet([])
+  for c in channels {
+    if c.source_id is Some(id) {
+      explicit_sources.insert(id)
+    }
+  }
+  let selections = wanted.map(id => {
+    ArchiveSelection::new(channels, id, explicit_sources)
+  })
+  // Frame each physical input independently. Logical byte offsets stay
+  // unique across files, including records outside the requested window.
+  let mut base = 0
+  for i in 0..<=extra_inputs.length() {
+    let bytes = if i == 0 { data } else { extra_inputs[i - 1] }
+    guard !bytes.is_empty() else {
+      if extra_inputs.is_empty() {
+        raise Invalid("empty miniSEED archive")
+      }
+      raise Invalid("empty miniSEED input \{i + 1}")
+    }
+    guard bytes.length() <= 2147483647 - base else {
+      raise Invalid("combined miniSEED inputs exceed 2147483647 bytes")
+    }
+    scan_input(bytes, base, selections, channels, from, until, ownership)
+    base += bytes.length()
   }
   for selection in selections {
     guard !selection.segments.is_empty() else {

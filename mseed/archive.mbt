@@ -127,6 +127,7 @@ fn continuous_groups(
 /// is demeaned, tapered and deconvolved separately. No samples are filled or
 /// omitted. Overlaps, missing/ambiguous metadata and uncalibratable segments
 /// return an error for the complete batch. `from` is inclusive, `until` exclusive.
+/// Each buffer in `extra_inputs` must contain complete records. All inputs share one timeline.
 pub fn calibrate_archive(
   channels : Array[@station.Channel],
   data : Bytes,
@@ -137,11 +138,13 @@ pub fn calibrate_archive(
   motion~ : @station.Motion = Velocity,
   taper_fraction~ : Double = 0.05,
   recorded_unit~ : String = "counts",
+  extra_inputs~ : Array[Bytes] = [],
 ) -> Result[Array[CalibratedTrace], String] {
   try {
     let lo = from.map(t => checked(@epoch.UtcInstant::parse(t)))
     let hi = until.map(t => checked(@epoch.UtcInstant::parse(t)))
     let selection = select_segments(
+        extra_inputs~,
         data,
         channels,
         [source_id],

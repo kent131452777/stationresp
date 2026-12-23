@@ -272,6 +272,8 @@ fn inspect_boundary(
 /// and overlaps are collected as errors. Gaps and valid response/rate changes
 /// split spans. This does not choose a frequency band or run deconvolution.
 /// `from` is inclusive and `until` exclusive. Unreadable input returns Err.
+/// Issue offsets count bytes in argument order, starting at zero in the first input.
+/// Each buffer in `extra_inputs` must contain complete records. All inputs share one timeline.
 pub fn inspect_archive(
   channels : Array[@station.Channel],
   data : Bytes,
@@ -279,11 +281,13 @@ pub fn inspect_archive(
   from? : String,
   until? : String,
   recorded_unit~ : String = "counts",
+  extra_inputs~ : Array[Bytes] = [],
 ) -> Result[ArchiveInspection, String] {
   try {
     let lo = from.map(t => checked(@epoch.UtcInstant::parse(t)))
     let hi = until.map(t => checked(@epoch.UtcInstant::parse(t)))
     let selection = select_segments(
+        extra_inputs~,
         data,
         channels,
         [source_id],

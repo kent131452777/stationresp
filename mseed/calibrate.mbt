@@ -127,6 +127,7 @@ fn RecordedTrace::calibrate(
 /// `recorded_unit` to the output unit stated in StationXML.
 /// Positive `context_seconds` uses real data before/after both UTC bounds for
 /// calibration, then returns only the original window. Full context is required.
+/// Each buffer in `extra_inputs` must contain complete records. All inputs share one timeline.
 pub fn calibrate(
   channels : Array[@station.Channel],
   data : Bytes,
@@ -138,10 +139,12 @@ pub fn calibrate(
   motion~ : @station.Motion = Velocity,
   taper_fraction~ : Double = 0.05,
   recorded_unit~ : String = "counts",
+  extra_inputs~ : Array[Bytes] = [],
 ) -> Result[CalibratedTrace, String] {
   try {
     let window = EventWindow::new(from, until, context_seconds)
     let streams = select_segments(
+      extra_inputs~,
       data,
       channels,
       [source_id],

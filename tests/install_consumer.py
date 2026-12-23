@@ -123,7 +123,10 @@ def write_zne_example(package, consumer, name):
 {xml}
   let inventory = @station.parse_oriented(xml).unwrap()
   let bytes = try! @base64.decode("{encoded}")
-  let inspection = @archive.inspect_archive(@station.parse(xml).unwrap(), bytes,
+  let bh1 = bytes[:17*512].to_owned()
+  let bh2 = bytes[17*512:33*512].to_owned()
+  let bhz = bytes[33*512:].to_owned()
+  let inspection = @archive.inspect_archive(@station.parse(xml).unwrap(), bh2, extra_inputs=[bhz,bh1],
     from="2010-02-27T06:52:00Z", until="2010-02-27T06:55:00Z",
   ).unwrap()
   assert_false(inspection.has_errors)
@@ -153,6 +156,14 @@ def write_zne_example(package, consumer, name):
     {{ low_stop: 0.02, low_pass: 0.04, high_pass: 4.0, high_stop: 8.0 }},
     from="2010-02-27T06:52:00Z", until="2010-02-27T06:55:00Z",
   ).unwrap()
+  let separate = @archive.calibrate_zne(inventory, bhz,
+    ["IU.ANMO.00.BH2", "IU.ANMO.00.BHZ", "IU.ANMO.00.BH1"], filter,
+    extra_inputs=[bh1,bh2], from="2010-02-27T06:52:00Z", until="2010-02-27T06:55:00Z",
+  ).unwrap()
+  assert_eq(separate.times, trace.times)
+  assert_eq(separate.up, trace.up)
+  assert_eq(separate.north, trace.north)
+  assert_eq(separate.east, trace.east)
   println(trace.times.length())
   println(trace.times[0])
   println(trace.times[trace.times.length() - 1])
@@ -274,7 +285,7 @@ def main():
                     not all(math.isclose(float(got), want, rel_tol=1e-8, abs_tol=1e-13)
                             for got, want in zip(lines[4:7], expected_zne[0]))):
                 raise ValueError(f"unexpected ZNE calibration on {target}: {output!r}")
-            print(f"PASS {name}/mseed on {target}: 3,600 Maule rows, UTC bounds and independent midpoint vector")
+            print(f"PASS {name}/mseed on {target}: 3 separate files match 3,600 Maule rows, UTC bounds and independent midpoint vector")
             if (lines[7:11] != ["1200", "2010-02-27T06:53:15.019538000Z",
                                "2010-02-27T06:54:14.969539000Z", "2010-02-27T06:53:45.019538000Z"] or
                     not all(math.isclose(float(got), want, rel_tol=1e-8, abs_tol=1e-13)

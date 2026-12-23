@@ -21,3 +21,26 @@ test('exported JavaScript calibration functions retain omitted-context behavior'
     assert.throws(() => fn(...args, NaN), /context/);
   }
 });
+
+test('all miniSEED exports accept the old positional call and separately framed buffers', () => {
+  const fixture = path.join(__dirname, 'reference/zne');
+  const xml = readFileSync(path.join(fixture, 'anmo.xml'), 'utf8');
+  const raw = new Uint8Array(readFileSync(path.join(fixture, 'anmo.mseed')));
+  const band = new Float64Array([0.02, 0.04, 4, 8]);
+  const ids = ['IU.ANMO.00.BH1', 'IU.ANMO.00.BH2', 'IU.ANMO.00.BHZ'];
+  const start = '2010-02-27T06:53:15Z';
+  const end = '2010-02-27T06:53:17Z';
+  const scalar = [band, 'velocity', 0.05, ids[2], start, end, 'counts'];
+  const zne = [ids, band, 'velocity', 0.05, start, end, 'counts'];
+  const first = raw.subarray(0, 17 * 512);
+  const more = [raw.subarray(33 * 512), raw.subarray(17 * 512, 33 * 512)];
+  for (const [fn, args] of [
+    [core.inspectMseed, ['', start, end, 'counts']],
+    [core.correctMseed, [...scalar, 0]], [core.correctArchive, scalar],
+    [core.correctSac, [...scalar, false, 0]], [core.correctSac, [...scalar, true, 0]],
+    [core.correctZne, [...zne, 0]], [core.correctZneArchive, zne],
+    [core.correctZneSac, [...zne, 0]], [core.correctZneArchiveSac, zne],
+  ]) {
+    assert.deepEqual(fn(xml, first, ...args, more), fn(xml, raw, ...args));
+  }
+});

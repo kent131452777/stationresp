@@ -898,3 +898,83 @@ test('bad inputs produce an error and leave an existing output alone', () => {
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('repeat --input locates a damaged file and never glues partial records together', () => {
+  const root = mkdtempSync(path.join(tmpdir(), '分开 记录,'));
+  try {
+    const p = path.join(root, 'A.mseed');
+    const q = path.join(root, '台站 B.mseed');
+    const tail = path.join(root, 'C.mseed');
+    const raw = readFileSync(path.join(__dirname, 'reference/zne/anmo.mseed'));
+    writeFileSync(p, raw.subarray(0, 512));
+    writeFileSync(q, raw.subarray(512, 1535));
+    writeFileSync(tail, raw.subarray(1535));
+    const args = [path.join(__dirname, 'reference/zne/anmo.xml'), '--input', p, '--input', q, '--input', tail];
+    const output = path.join(root, 'report');
+    writeFileSync(output, 'untouched');
+    const bad = run(['inspect-mseed', ...args, '-o', output]);
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /input 2.*台站 B\.mseed.*byte 512.*truncated/);
+    assert.equal(readFileSync(output, 'utf8'), 'untouched');
+    const dest = path.join(root, 'SAC');
+    const sac = run(['correct-archive', ...args, '--band', '0.02,0.04,4,8', '--format', 'sac', '-o', dest]);
+    assert.equal(sac.status, 1);
+    assert.match(sac.stderr, /input 2.*byte 512/);
+    assert.deepEqual(readdirSync(root).sort(), [p,q,tail,output].map(f => path.basename(f)).sort());
+    writeFileSync(q, '');
+    assert.match(run(['inspect-mseed', ...args]).stderr, /empty miniSEED input 2.*台站 B/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('multi-input inspection reports file offsets, accepts one pipe and protects every source', () => {
+  const root = mkdtempSync(path.join(tmpdir(), '地震 记录,'));
+  try {
+    const p = path.join(root, 'A.mseed');
+    const q = path.join(root, '台站 B.mseed');
+    const alias = path.join(root, 'alias');
+    const raw = readFileSync(path.join(__dirname, 'reference/zne/anmo.mseed'));
+    const station = path.join(__dirname, 'reference/zne/anmo.xml');
+    writeFileSync(p, raw.subarray(0, 512));
+    writeFileSync(q, raw.subarray(1024, 2048));
+    linkSync(q, alias);
+    const args = ['inspect-mseed', station, '--input', p, '--input', q];
+    const result = run(args);
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.record_count, 3);
+    assert.deepEqual(report.inputs, [
+      {index: 1, name: 'A.mseed', byte_offset: 0, byte_length: 512},
+      {index: 2, name: '台站 B.mseed', byte_offset: 512, byte_length: 1024}
+    ]);
+    const [gap] = report.issues;
+    assert.equal(gap.kind, 'gap');
+    assert.equal(gap.byte_offset, 512);
+    assert.equal(gap.input_index, 2);
+    assert.equal(gap.file_byte_offset, 0);
+    const piped = run([...args, '--input', '-'], raw.subarray(512, 1024));
+    assert.equal(piped.status, 0, piped.stderr);
+    assert.deepEqual(JSON.parse(piped.stdout).issues, []);
+    assert.equal(JSON.parse(piped.stdout).inputs[2].name, '-');
+    const overlap = run([...args, '--input', alias]);
+    assert.equal(overlap.status, 2, overlap.stderr);
+    assert.ok(JSON.parse(overlap.stdout).has_errors);
+    for (const target of [p, q, alias]) {
+      assert.match(run([...args, '-o', target]).stderr, /replace an input/);
+    }
+    const fd = openSync(q, 'r');
+    try {
+      assert.match(run([...args.slice(0,-1), '-', '-o', alias], undefined, fd).stderr, /replace an input/);
+    } finally { closeSync(fd); }
+    assert.deepEqual(readFileSync(q), raw.subarray(1024, 2048));
+    assert.match(run([...args, '--input', '-', '--input', '-']).stderr, /one input can be stdin/);
+    assert.match(run(['inspect-mseed', '-', '--input', p, '--input', '-']).stderr, /one input can be stdin/);
+    assert.match(run(['correct-wave', xml, '--input', p, '--input', q]).stderr, /duplicate option/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('validate options before consuming any miniSEED file or pipe', () => {
+  const paths = [xml, '--input', path.join(__dirname, 'not-present.mseed'), '--input', '-'];
+  assert.match(run(['correct-mseed', ...paths]).stderr, /missing --band/);
+  assert.match(run(['correct-zne', ...paths, '--band', '0.02,0.04,4,8']).stderr, /missing --channels/);
+  assert.match(run(['correct-mseed', ...paths, '--band', '0.02,0.04,4,8', '--context', '-1']).stderr, /context/);
+});

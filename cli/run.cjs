@@ -26,6 +26,7 @@ Frequency: --frequencies 0.01,0.1,1 or --logspace MIN,MAX,COUNT
 Motion:    --unit native|displacement|velocity|acceleration (default velocity)
 Recorded:  --input-unit UNIT for inverse calibration (default counts)
 Input:     --input FILE, or --input - for stdin (binary for miniSEED)
+           For miniSEED repeat --input per file, in any order. Use stdin once.
 Inspect:   inspect-mseed writes JSON, accepts --id, --from, --until and --input-unit.
            Exit 0: no errors (may contain gaps); 2: report has errors; 1: invalid input.
 Check:     --input reference.fap, optional --rtol 0.0001 --atol 0 --phase-tol 0.01
@@ -72,6 +73,7 @@ function numbers(s, label) {
 }
 function contextSeconds(value = '0') {
   const result = number(value, 'context seconds');
+  if (result < 0) throw Error('event context must be finite and nonnegative');
   if (result === 0 && /[1-9]/.test(String(value).split(/[Ee]/)[0]))
     throw Error('invalid context seconds: nonzero value underflows to zero');
   return result;
@@ -80,6 +82,9 @@ function required(opts, key) {
   if (!opts.has(key)) throw Error('missing --' + key);
   return opts.get(key);
 }
+const archiveCommands = new Set([
+  'inspect-mseed', 'correct-mseed', 'correct-archive', 'correct-zne', 'correct-zne-archive',
+]);
 function parseOptions(cmd, args) {
   const allowed = optionsByCommand[cmd];
   if (!allowed) throw Error('unknown command ' + cmd + ' (see --help)');
@@ -89,6 +94,11 @@ function parseOptions(cmd, args) {
     const key = flag === '-o' ? 'output' : flag.startsWith('--') ? flag.slice(2) : '';
     if (key !== 'output' && !allowed.includes(key))
       throw Error('unknown option ' + flag + ' for ' + cmd);
+    if (key === 'input' && archiveCommands.has(cmd) && i + 1 < args.length) {
+      if (!opts.has(key)) opts.set(key, []);
+      opts.get(key).push(args[i + 1]);
+      continue;
+    }
     if (opts.has(key) || i + 1 === args.length)
       throw Error('duplicate option or missing value for ' + flag);
     opts.set(key, args[i + 1]);
@@ -122,6 +132,45 @@ function readText(file) {
 }
 function readBytes(file) {
   return fs.readFileSync(file === '-' ? 0 : file);
+}
+// Keep the original buffers separate. A short last record must fail in
+// its own file, even if bytes from the next input would complete it.
+function readArchive(paths) {
+  let total = 0;
+  const inputs = [];
+  const buffers = paths.map((file, i) => {
+    const bytes = readBytes(file);
+    const name = path.basename(file);
+    if (!bytes.length && paths.length > 1)
+      throw Error('empty miniSEED input ' + (i + 1) + ' (' + name + ')');
+    inputs.push({ index: i + 1, name, byte_offset: total, byte_length: bytes.length });
+    total += bytes.length;
+    if (total > 2147483647) throw Error('combined miniSEED inputs exceed 2147483647 bytes');
+    return bytes;
+  });
+  return { first: buffers[0], extra: buffers.slice(1), inputs };
+}
+
+function locate(inputs, offset) {
+  let lo = 0, hi = inputs.length;
+  while (lo + 1 < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (inputs[mid].byte_offset > offset) hi = mid;
+    else lo = mid;
+  }
+  return { input_index: lo + 1, file_byte_offset: offset - inputs[lo].byte_offset };
+}
+
+function archiveFailure(inputs, error) {
+  if (inputs.length === 1) return error;
+  // Calibration errors may refer to a pair of records on different axes.
+  const match = /miniSEED bytes? (\d+)(?: and (\d+))?/.exec(error.message);
+  if (!match) return error;
+  const labels = match.slice(1).filter(Boolean).map(value => {
+    const { input_index, file_byte_offset } = locate(inputs, Number(value));
+    return 'input ' + input_index + ' (' + inputs[input_index - 1].name + ') byte ' + file_byte_offset;
+  });
+  return Error(labels.join(' and ') + ': ' + error.message);
 }
 function csvField(value) {
   const s = value == null ? '' : String(value);
@@ -234,7 +283,7 @@ function requireNewDirectory(file) {
   }
   throw Error('SAC output already exists: ' + file);
 }
-function publishSac(file, files, cmd, opts, version) {
+function publishSac(file, files, cmd, opts, version, inputs) {
   const destination = path.resolve(file);
   const lock = destination + '.stationresp.lock';
   // Cooperating exporters serialize the final existence check and rename.
@@ -257,6 +306,7 @@ function publishSac(file, files, cmd, opts, version) {
       motion, unit: { displacement: 'nm', velocity: 'nm/s', acceleration: 'nm/s^2' }[motion],
       processing: {
         command: cmd,
+        ...(inputs.length > 1 ? { inputs } : {}),
         band_hz: numbers(opts.get('band'), 'band corner'),
         taper_fraction: number(opts.get('taper') ?? '0.05', 'taper fraction'),
         input_unit: opts.get('input-unit') ?? 'counts',
@@ -283,67 +333,72 @@ function waveTable(source, times, values, unit) {
   ]);
 }
 
-function calibratedWave(cmd, opts, core, xml, unit) {
-  const input = required(opts, 'input');
+function calibrationOptions(cmd, opts) {
   const band = Float64Array.from(numbers(required(opts, 'band'), 'band corner'));
   const taper = opts.has('taper') ? number(opts.get('taper'), 'taper fraction') : 0.05;
   const recordedUnit = opts.get('input-unit') ?? 'counts';
-  if (cmd !== 'correct-wave') {
-    for (const key of ['id', 'from', 'until']) {
-      if (opts.has(key) && !opts.get(key).trim()) throw Error('empty value for --' + key);
-    }
-    const from = opts.get('from') ?? '';
-    const until = opts.get('until') ?? '';
-    const context = contextSeconds(opts.get('context'));
-    const sac = opts.get('format') === 'sac';
-    if (cmd === 'correct-zne' || cmd === 'correct-zne-archive') {
-      const ids = required(opts, 'channels')
-        .split(',')
-        .map((id) => id.trim());
-      if (ids.length !== 3 || ids.some((id) => !id))
-        throw Error('--channels requires three nonempty channel IDs');
-      const split = cmd === 'correct-zne-archive';
-      const args = [xml, readBytes(input), ids, band, unit, taper, from, until, recordedUnit];
-      const result = split
-        ? (sac ? core.correctZneArchiveSac : core.correctZneArchive)(...args)
-        : (sac ? core.correctZneSac : core.correctZne)(...args, context);
-      if (sac) return result;
-      const suffix = { displacement: 'm', velocity: 'm_s', acceleration: 'm_s2' }[unit];
-      const rows = [[...(split ? ['segment'] : []), 'time_utc', 'up_' + suffix, 'north_' + suffix, 'east_' + suffix]];
-      for (const [index, trace] of (split ? result : [result]).entries()) {
-        for (let i = 0; i < trace.times.length; i++) {
-          const row = [trace.times[i], trace.up[i], trace.north[i], trace.east[i]];
-          if (split) row.unshift(index + 1);
-          rows.push(row);
-        }
-      }
-      return csv(rows);
-    }
-    const args = [
-      xml,
-      readBytes(input),
-      band,
-      unit,
-      taper,
-      opts.get('id') ?? '',
-      from,
-      until,
-      recordedUnit,
-    ];
-    const trace = sac ? core.correctSac(...args, cmd === 'correct-archive', context)
-      : cmd === 'correct-archive' ? core.correctArchive(...args) : core.correctMseed(...args, context);
-    if (sac) return trace;
-    if (cmd === 'correct-archive') {
-      const rows = [['source_id', 'segment', 'time_utc', waveColumn(unit)]];
-      for (const [index, segment] of trace.entries()) {
-        for (let i = 0; i < segment.times.length; i++)
-          rows.push([segment.source, index + 1, segment.times[i], segment.values[i]]);
-      }
-      return csv(rows);
-    }
-    return waveTable(trace.source, trace.times, trace.values, unit);
+  const context = contextSeconds(opts.get('context'));
+  let ids;
+  if (cmd === 'correct-zne' || cmd === 'correct-zne-archive') {
+    ids = required(opts, 'channels').split(',').map(id => id.trim());
+    if (ids.length !== 3 || ids.some(id => !id))
+      throw Error('--channels requires three nonempty channel IDs');
   }
-  const rows = table(readText(input), ['source_id', 'time_utc', 'value']);
+  return { band, taper, recordedUnit, context, ids };
+}
+
+function calibratedArchive(cmd, opts, core, xml, unit, archive, options) {
+  const { band, taper, recordedUnit, context, ids } = options;
+  const from = opts.get('from') ?? '';
+  const until = opts.get('until') ?? '';
+  const sac = opts.get('format') === 'sac';
+  if (ids) {
+    const split = cmd === 'correct-zne-archive';
+    const args = [xml, archive.first, ids, band, unit, taper, from, until, recordedUnit];
+    const result = split
+      ? (sac ? core.correctZneArchiveSac : core.correctZneArchive)(...args, archive.extra)
+      : (sac ? core.correctZneSac : core.correctZne)(...args, context, archive.extra);
+    if (sac) return result;
+    const suffix = { displacement: 'm', velocity: 'm_s', acceleration: 'm_s2' }[unit];
+    const rows = [[...(split ? ['segment'] : []), 'time_utc', 'up_' + suffix, 'north_' + suffix, 'east_' + suffix]];
+    for (const [index, trace] of (split ? result : [result]).entries()) {
+      for (let i = 0; i < trace.times.length; i++) {
+        const row = [trace.times[i], trace.up[i], trace.north[i], trace.east[i]];
+        if (split) row.unshift(index + 1);
+        rows.push(row);
+      }
+    }
+    return csv(rows);
+  }
+  const args = [
+    xml,
+    archive.first,
+    band,
+    unit,
+    taper,
+    opts.get('id') ?? '',
+    from,
+    until,
+    recordedUnit,
+  ];
+  const trace = sac ? core.correctSac(...args, cmd === 'correct-archive', context, archive.extra)
+    : cmd === 'correct-archive' ? core.correctArchive(...args, archive.extra)
+      : core.correctMseed(...args, context, archive.extra);
+  if (sac) return trace;
+  if (cmd === 'correct-archive') {
+    const rows = [['source_id', 'segment', 'time_utc', waveColumn(unit)]];
+    for (const [index, segment] of trace.entries()) {
+      for (let i = 0; i < segment.times.length; i++)
+        rows.push([segment.source, index + 1, segment.times[i], segment.values[i]]);
+    }
+    return csv(rows);
+  }
+  return waveTable(trace.source, trace.times, trace.values, unit);
+}
+
+function calibratedTable(opts, core, xml, unit) {
+  const { band, taper, recordedUnit } = calibrationOptions('correct-wave', opts);
+  const rows = table(readText(required(opts, 'input')), ['source_id', 'time_utc', 'value']);
   const source = rows[0][0];
   if (rows.some((row) => row[0] !== source))
     throw Error('waveform contains multiple source IDs; extract one channel first');
@@ -381,7 +436,8 @@ function main(argv, core, version, licenses) {
   if (!['csv', 'sac'].includes(format)) throw Error('unknown waveform format ' + format);
   if (format === 'sac') requireNewDirectory(opts.get('output'));
   if (!file) throw Error('supply a StationXML file or - for stdin');
-  if (file === '-' && opts.get('input') === '-') throw Error('only one input can be stdin');
+  const inputs = [file].concat(opts.get('input') ?? []);
+  if (inputs.filter(name => name === '-').length > 1) throw Error('only one input can be stdin');
   const xml = readText(file);
   const unit = opts.get('unit') ?? 'velocity';
   const id = opts.get('id');
@@ -393,15 +449,32 @@ function main(argv, core, version, licenses) {
   const hasUnit = ['native', 'displacement', 'velocity', 'acceleration'].includes(unit);
   if (!hasUnit) throw Error('unknown motion unit ' + unit);
   let result;
-  if (cmd === 'inspect-mseed') {
+  if (archiveCommands.has(cmd)) {
     for (const key of ['id', 'from', 'until']) {
       if (opts.has(key) && !opts.get(key).trim()) throw Error('empty value for --' + key);
     }
-    const report = JSON.parse(core.inspectMseed(xml, readBytes(required(opts, 'input')),
-      opts.get('id') ?? '', opts.get('from') ?? '', opts.get('until') ?? '',
-      opts.get('input-unit') ?? 'counts'));
-    result = JSON.stringify(report, null, 2) + '\n';
-    if (report.has_errors) process.exitCode = 2;
+    const paths = required(opts, 'input');
+    const options = cmd === 'inspect-mseed' ? null : calibrationOptions(cmd, opts);
+    const archive = readArchive(paths);
+    try {
+      if (cmd === 'inspect-mseed') {
+        const report = JSON.parse(core.inspectMseed(xml, archive.first,
+          opts.get('id') ?? '', opts.get('from') ?? '', opts.get('until') ?? '',
+          opts.get('input-unit') ?? 'counts', archive.extra));
+        if (archive.extra.length) {
+          report.inputs = archive.inputs;
+          for (const issue of report.issues) Object.assign(issue, locate(archive.inputs, issue.byte_offset));
+        }
+        result = JSON.stringify(report, null, 2) + '\n';
+        if (report.has_errors) process.exitCode = 2;
+      } else {
+        result = calibratedArchive(cmd, opts, core, xml, unit, archive, options);
+      }
+    } catch (err) {
+      throw archiveFailure(archive.inputs, err);
+    }
+    if (format === 'sac')
+      return publishSac(opts.get('output'), result, cmd, opts, version, archive.inputs);
   } else if (cmd === 'list') {
     const channels = JSON.parse(core.inventory(xml));
     result = csv([
@@ -464,8 +537,8 @@ function main(argv, core, version, licenses) {
     ];
     result = csv([columns, ...checked.map((row) => columns.map((k) => row[k]))]);
     if (checked.some((r) => !r.passed)) process.exitCode = 2;
-  } else if (['correct-wave', 'correct-mseed', 'correct-archive', 'correct-zne', 'correct-zne-archive'].includes(cmd)) {
-    result = calibratedWave(cmd, opts, core, xml, unit);
+  } else if (cmd === 'correct-wave') {
+    result = calibratedTable(opts, core, xml, unit);
   } else {
     let fsamples, values;
     if (cmd === 'eval') {
@@ -503,7 +576,6 @@ function main(argv, core, version, licenses) {
       }),
     ]);
   }
-  if (format === 'sac') publishSac(opts.get('output'), result, cmd, opts, version);
-  else publish(opts.get('output'), result, [file, opts.get('input')]);
+  publish(opts.get('output'), result, inputs);
 }
 module.exports = main;

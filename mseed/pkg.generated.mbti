@@ -7,21 +7,21 @@ import {
 }
 
 // Values
-pub fn calibrate(Array[@model.Channel], Bytes, @trace.Band, source_id? : String, from? : String, until? : String, context_seconds? : Double, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[CalibratedTrace, String]
+pub fn calibrate(Array[@model.Channel], Bytes, @trace.Band, source_id? : String, from? : String, until? : String, context_seconds? : Double, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String, extra_inputs? : Array[Bytes]) -> Result[CalibratedTrace, String]
 
-pub fn calibrate_archive(Array[@model.Channel], Bytes, @trace.Band, source_id? : String, from? : String, until? : String, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[Array[CalibratedTrace], String]
+pub fn calibrate_archive(Array[@model.Channel], Bytes, @trace.Band, source_id? : String, from? : String, until? : String, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String, extra_inputs? : Array[Bytes]) -> Result[Array[CalibratedTrace], String]
 
-pub fn calibrate_sac(Array[@model.OrientedChannel], Bytes, @trace.Band, split? : Bool, source_id? : String, from? : String, until? : String, context_seconds? : Double, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[Array[SacFile], String]
+pub fn calibrate_sac(Array[@model.OrientedChannel], Bytes, @trace.Band, split? : Bool, source_id? : String, from? : String, until? : String, context_seconds? : Double, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String, extra_inputs? : Array[Bytes]) -> Result[Array[SacFile], String]
 
-pub fn calibrate_zne(Array[@model.OrientedChannel], Bytes, Array[String], @trace.Band, from? : String, until? : String, context_seconds? : Double, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[ZneTrace, String]
+pub fn calibrate_zne(Array[@model.OrientedChannel], Bytes, Array[String], @trace.Band, from? : String, until? : String, context_seconds? : Double, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String, extra_inputs? : Array[Bytes]) -> Result[ZneTrace, String]
 
-pub fn calibrate_zne_archive(Array[@model.OrientedChannel], Bytes, Array[String], @trace.Band, from? : String, until? : String, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[Array[ZneTrace], String]
+pub fn calibrate_zne_archive(Array[@model.OrientedChannel], Bytes, Array[String], @trace.Band, from? : String, until? : String, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String, extra_inputs? : Array[Bytes]) -> Result[Array[ZneTrace], String]
 
-pub fn calibrate_zne_archive_sac(Array[@model.OrientedChannel], Bytes, Array[String], @trace.Band, from? : String, until? : String, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[Array[SacFile], String]
+pub fn calibrate_zne_archive_sac(Array[@model.OrientedChannel], Bytes, Array[String], @trace.Band, from? : String, until? : String, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String, extra_inputs? : Array[Bytes]) -> Result[Array[SacFile], String]
 
-pub fn calibrate_zne_sac(Array[@model.OrientedChannel], Bytes, Array[String], @trace.Band, from? : String, until? : String, context_seconds? : Double, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String) -> Result[Array[SacFile], String]
+pub fn calibrate_zne_sac(Array[@model.OrientedChannel], Bytes, Array[String], @trace.Band, from? : String, until? : String, context_seconds? : Double, motion? : @model.Motion, taper_fraction? : Double, recorded_unit? : String, extra_inputs? : Array[Bytes]) -> Result[Array[SacFile], String]
 
-pub fn inspect_archive(Array[@model.Channel], Bytes, source_id? : String, from? : String, until? : String, recorded_unit? : String) -> Result[ArchiveInspection, String]
+pub fn inspect_archive(Array[@model.Channel], Bytes, source_id? : String, from? : String, until? : String, recorded_unit? : String, extra_inputs? : Array[Bytes]) -> Result[ArchiveInspection, String]
 
 // Errors
 

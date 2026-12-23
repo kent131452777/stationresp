@@ -63,6 +63,7 @@ pub fn inspect_mseed(
   start : String,
   end : String,
   recorded_unit : String,
+  extra_inputs : FixedArray[Bytes],
 ) -> String {
   let report = require_ok(
     @archive.inspect_archive(
@@ -72,6 +73,7 @@ pub fn inspect_mseed(
       from?=optional_text(start),
       until?=optional_text(end),
       recorded_unit~,
+      extra_inputs=input_buffers(extra_inputs),
     ),
   )
   let wire : WireInspection = {
