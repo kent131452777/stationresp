@@ -5,6 +5,11 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      macos_arm:
+        description: 'Apple Silicon host for the MoonBit SDK and standalone executable'
+        type: choice
+        default: macos-26
+        options: [macos-26, macos-15]
       release_tag:
         description: 'Download public archives (e.g. v0.10.0); the selected ref must contain the same version and CJS core'
         required: false
@@ -19,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, "${{ inputs.macos_arm || 'macos-26' }}"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -115,7 +120,7 @@ jobs:
           - os: macos-15-intel
             platform: macos
             arch: x64
-          - os: macos-15
+          - os: "${{ inputs.macos_arm || 'macos-26' }}"
             platform: macos
             arch: arm64
     runs-on: ${{ matrix.os }}
@@ -163,9 +168,9 @@ jobs:
           - os: ubuntu-22.04-arm
             platform: linux
             arch: arm64
-          - os: macos-26
+          - os: macos-26-intel
             platform: macos
-            arch: arm64
+            arch: x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
