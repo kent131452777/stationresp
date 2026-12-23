@@ -18,9 +18,13 @@ node bin/stationresp.cjs correct-archive recordings/stations.xml --input recordi
 
 示例由真实 ANMO、COLA 记录分别移除一条原始记录，并打乱排列得到。预检报告列出 29 条记录、11,180 个有效样点、四个连续段。两处 `gap` 分别为 **20.45 秒、20.55 秒**。`correct-archive` 随后按段校准，保留同样的全部样点。[独立对照与样本来源](../tests/reference/inspection/README.md)
 
-[下载 0.9.0 的 inspection-example.zip](https://github.com/kent131452777/stationresp/releases/tag/v0.9.0) 可直接得到输入文件、预检报告和校准结果，解压后无需安装 Python 来准备样例。
+[下载 0.10.0 的 inspection-example.zip](https://github.com/kent131452777/stationresp/releases/tag/v0.10.0) 可直接得到输入文件、预检报告和校准结果，解压后无需安装 Python 来准备样例。
 
 `gap` 的起点是前段应有的下一个采样时刻，终点是后段实际开始时刻。跨度的 `first_time`、`last_time` 则都指实际样点，包含最后一个样点。若按跨度调用校准命令，要注意 `--until` 排除终点；需要精确包含最后一点时，可使用 `last_time` 后一纳秒。
+
+## 追溯到具体文件
+
+重复 `--input` 后，顶层 `inputs` 按传入顺序列出编号 `index`（从 1 开始）、文件名 `name`、起始偏移 `byte_offset`、长度 `byte_length`。每个问题增加 `input_index` 和 `file_byte_offset`。例如首文件有 512 字节，问题落在第二个文件的第一个记录头，则问题的 `byte_offset` 为 512，`input_index` 为 2，`file_byte_offset` 为 0。单文件报告保留原字段。[多文件示例](multifile.md)
 
 ## 读报告与退出码
 
@@ -47,4 +51,4 @@ for span in report.spans {
 }
 ```
 
-可选参数为 `source_id`、`from`、`until` 和 `recorded_unit`。库中的样点计数使用 `Int64`；CLI 输出精确的 JSON 整数。不可读档案返回 `Err`，可读档案的配置错误保存在报告的 `issues` 中，汇总到 `has_errors`。
+可选参数为 `source_id`、`from`、`until`、`recorded_unit` 和 `extra_inputs`。库中的样点计数使用 `Int64`；CLI 输出精确的 JSON 整数。不可读档案返回 `Err`，可读档案的配置错误保存在报告的 `issues` 中，汇总到 `has_errors`。

@@ -88,13 +88,14 @@ def regenerate(dest, archive, manifest, xml):
     (dest / "manifest.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
 
-def check_case(cli, case, info, data, xml, manifest, obspy):
+def check_case(cli, case, info, data, xml, manifest, obspy, *, paths=None):
     raw = gzip.decompress((OUT / f"{case}.bin.gz").read_bytes())
     assert hashlib.sha256(raw).hexdigest() == info["sha256_uncompressed"]
     expected = list(SAMPLE.iter_unpack(raw))
     lengths = [s["count"] for s in info["segments"]]
     assert lengths == CASES[case][1] and sum(lengths) == len(expected)
-    args = cli_command(cli) + ["correct-zne-archive", str(xml), "--input", "-",
+    files = [value for path in paths for value in ("--input", str(path))] if paths else ["--input", "-"]
+    args = cli_command(cli) + ["correct-zne-archive", str(xml), *files,
                               "--channels", ",".join(sorted(manifest["channels"], reverse=True)),
                               "--band", ",".join(map(str, manifest["prefilter_hz"]))]
     output = subprocess.run(args, input=data, stdout=subprocess.PIPE, check=True, timeout=120)

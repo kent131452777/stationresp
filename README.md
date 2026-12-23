@@ -1,10 +1,10 @@
 # StationResp
 
-StationResp 把地震仪记录的数字计数换算成地面运动。给它一份 FDSN StationXML 和一段观测记录，它会按通道与观测时间找到当时的仪器配置，计算传感器、放大器和数字滤波器的联合响应，输出位移、速度或加速度。也可以只计算响应曲线，或与台站提供的参考曲线逐频比较。
+StationResp 把地震仪记录的数字计数换算成地面运动。给它一份 FDSN StationXML 和一个或多个波形文件，它会按通道与观测时间找到当时的仪器配置，计算传感器、放大器和数字滤波器的联合响应，输出位移、速度或加速度。也可以只计算响应曲线，或与台站提供的参考曲线逐频比较。
 
 项目提供 MoonBit 库，以及 Windows、Linux、macOS 的 x64 / ARM64 独立命令行程序。下载对应压缩包并解压即可离线运行，无需安装运行时。已有 Node.js 22 或更高版本的用户也可使用单文件 `stationresp.cjs`。两种命令行使用同一份 MoonBit 计算核心。[各平台安装与校验](docs/distribution.md)
 
-下载页同时提供事件窗口、三分量和分段校准示例，包括可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.9.0) · [MoonCakes](https://mooncakes.io/docs/kent131452777/stationresp@0.9.0)
+下载页同时提供分文件记录、事件窗口、三分量和分段校准示例，包括可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.10.0) · [MoonCakes](https://mooncakes.io/docs/kent131452777/stationresp@0.10.0)
 
 ```sh
 git clone https://github.com/kent131452777/stationresp.git
@@ -24,6 +24,19 @@ node bin/stationresp.cjs inspect-mseed tests/reference/anmo.xml --input tests/re
 
 这份真实 ANMO 记录包含 15 条原始记录、6,000 个样点和一个 20 Hz 连续段。报告保留首末 UTC、配置有效时段，以及问题所在的原始字节偏移。对两站混排、各缺一条记录的示例，程序列出 29 条记录、11,180 个样点、四个连续段，以及 20.45 秒和 20.55 秒两个缺口；随后用 `correct-archive` 可完成所有连续段的校准。配置缺失、采样率不符或重叠数据会集中列出，并以退出码 `2` 返回完整 JSON。[预检用法与字段](docs/inspection.md) · [libmseed / ObsPy 独立核对](tests/reference/inspection/)
 
+## 三支传感器各有一个文件，怎样直接得到地面速度
+
+下载 [multifile-example.zip](https://github.com/kent131452777/stationresp/releases/download/v0.10.0/multifile-example.zip)，把独立程序放到解压后的样例目录里。在该目录运行以下两行。Windows 用户把开头换成 `./stationresp.exe`。
+
+```sh
+./stationresp inspect-mseed anmo.xml --input BHZ.mseed --input BH1.mseed --input BH2.mseed -o my-report.json
+./stationresp correct-zne anmo.xml --input BHZ.mseed --input BH1.mseed --input BH2.mseed --channels IU.ANMO.00.BH1,IU.ANMO.00.BH2,IU.ANMO.00.BHZ --band 0.02,0.04,4,8 -o my-zne.csv
+```
+
+三份文件共 51 条记录。预检可看到三个连续通道和 10,800 个样点。第二行将各通道按实际采样时间对齐，输出 3,600 行向上、正北、正东速度。可与压缩包里的 `zne.csv` 对照。要导出 SAC，把第二行末尾的 `-o my-zne.csv` 换成 `--format sac -o my-sac`。
+
+同一通道分时段保存的文件也能一起传入。对连续的波形，文件切换处不会重新去均值、加窗或滤波。遇到实际断测，可用 `correct-zne-archive` 取共同连续段。[多文件用法、输入边界与复现实验](docs/multifile.md)
+
 ## 还原智利 Maule 地震在美国台站记录的运动方向
 
 2010 年 2 月 27 日 Maule 8.8 级地震发生时，美国 Albuquerque 台站的两支水平传感器 BH1、BH2 分别朝真北顺时针 328° 和 58°，三支仪器的增益各不相同。将台站的原始 miniSEED 文件和当时的 StationXML 一起输入，`correct-zne` 会在三轴共同覆盖的样点上逐轴去响应，再还原向上、正北、正东的地面速度。[USGS 事件记录](https://earthquake.usgs.gov/earthquakes/eventpage/official20100227063411530_30/technical) · [台站文件与独立参考](tests/reference/zne/)
@@ -40,7 +53,7 @@ node bin/stationresp.cjs correct-zne tests/reference/zne/anmo.xml --input tests/
 
 使用 `correct-zne-archive`。程序按实际采样时刻找出三轴都有数据的连续段。任一轴出现缺口、更换记录源、改变采样率或切换响应配置，三轴就一起分段。每段独立去均值、加窗、去响应并旋转到地理方向。缺测处保持空白，不插值。绘图时请按 `segment` 分组，避免跨缺口连线。
 
-从[下载页](https://github.com/kent131452777/stationresp/releases/tag/v0.9.0)取 `zne-archive-example.zip`，解压后在该目录运行下面的命令。示例使用同一份 Maule 记录，每支传感器各移除一条完整记录，再打乱顺序，以便复现实验。原始台站记录在这三分钟内是连续的。
+从[下载页](https://github.com/kent131452777/stationresp/releases/tag/v0.10.0)取 `zne-archive-example.zip`，解压后在该目录运行下面的命令。示例使用同一份 Maule 记录，每支传感器各移除一条完整记录，再打乱顺序，以便复现实验。原始台站记录在这三分钟内是连续的。
 
 ```sh
 ./stationresp correct-zne-archive anmo.xml --input gapped.mseed --channels IU.ANMO.00.BH1,IU.ANMO.00.BH2,IU.ANMO.00.BHZ --band 0.02,0.04,4,8 -o my-segments.csv
@@ -171,6 +184,8 @@ let velocity = @archive.calibrate(
 ).unwrap()
 ```
 
+多文件时给以上函数增加 `extra_inputs=[second_file, third_file]`，每个值是包含完整记录的 `Bytes`。所有校准及预检接口都支持这个参数。[三分量代码](docs/multifile.md#moonbit)
+
 处理多通道或带缺口的归档时，将上例的 `@archive.calibrate` 换为 `@archive.calibrate_archive`，即可得到按原始通道和 UTC 排列的 `Array[CalibratedTrace]`。省略 `source_id` 会处理窗口内所有波形来源，各段保留自己的 `source_id`、`times` 和 `values`。
 
 处理三分量时用 `parse_oriented` 读取安装方位和倾角，再把三个通道交给 `calibrate_zne`。输入顺序可任意排列，结果的 `times`、`up`、`north`、`east` 四个数组逐项对应。
@@ -203,6 +218,7 @@ python tests/waveform_reference.py
 python tests/mseed_reference.py
 python tests/zne_reference.py
 python tests/zne_archive_reference.py
+python tests/multifile_reference.py
 python tests/archive_reference.py
 python tests/sac_reference.py
 python tests/context_reference.py
@@ -210,6 +226,6 @@ python tests/inspection_reference.py
 python tests/install_consumer.py
 ```
 
-`install_consumer.py` 从打包模块创建独立消费项目，在 JS、Wasm-GC、Wasm、Native 四个后端核对真实记录、事件余量与 SAC API。独立命令行的六种系统/架构则从压缩包解压后执行相同的科学参考检查；[平台范围与复验](docs/distribution.md#平台验证范围)列出具体环境。
+`install_consumer.py` 从打包模块创建独立消费项目，在 JS、Wasm-GC、Wasm、Native 四个后端核对单文件与多文件的一致性、事件余量与 SAC API。独立命令行的六种系统/架构则从压缩包解压后执行相同的科学参考检查；[平台范围与复验](docs/distribution.md#平台验证范围)列出具体环境。
 
 频率响应参考来自 EarthScope 的 evalresp 服务，时域速度由 NumPy 与 seismic-response 独立计算。miniSEED 读取使用 SteimPack，归档样本另由 libmseed 解码核对。[项目许可](LICENSE) · [SteimPack 许可](third_party/steimpack/LICENSE) · [XML 许可](third_party/xml/LICENSE) · [数据来源与使用条件](tests/reference/README.md)

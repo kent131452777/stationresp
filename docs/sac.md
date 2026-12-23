@@ -13,6 +13,8 @@ node bin/stationresp.cjs correct-archive recordings/stations.xml --input recordi
 
 导出连续事件片段时，`correct-mseed` 和 `correct-zne` 可加 `--from`、`--until`、`--context 30`。去响应使用前后各 30 秒真实波形，SAC 只保存原始选择区间，`NPTS`、参考时刻、`B`、`E` 和清单的首末时间都以截取后的数据为准。[事件窗口](response.md#事件窗口与真实余量)
 
+重复 `--input` 时，`manifest.json` 的 `processing.inputs` 与[预检报告](inspection.md#追溯到具体文件)采用相同的编号、文件名、偏移和长度。它列出本次提交的全部波形文件，包括时间窗口之外的输入。每个 SAC 文件对应的实际通道与起止时间见 `files`。
+
 ## 数值和头段
 
 输出采用小端 SAC v6，`IFTYPE=ITIME`、`LEVEN=true`，波形为 IEEE binary32。SAC 的 `IDISP`、`IVEL`、`IACC` 分别对应纳米、纳米每秒、纳米每二次方秒，输入 SI 值乘以 10⁹ 后舍入为单精度。`IDEP`、`KUSER0` 与清单中的 `unit` 一起标明物理量。导出数据的最小值、最大值和均值写入 `DEPMIN`、`DEPMAX`、`DEPMEN`。[SAC 文件格式与头段定义](https://ds.iris.edu/files/sac-manual/manual/file_format.html)

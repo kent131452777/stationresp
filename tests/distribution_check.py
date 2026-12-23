@@ -71,10 +71,10 @@ def main():
         subprocess.run([node, "--test", "tests/cli.test.cjs"], cwd=ROOT, env=env, check=True, timeout=240)
         for test in ("reference_check", "waveform_reference", "mseed_reference", "zne_reference",
                      "archive_reference", "sac_reference", "context_reference", "inspection_reference",
-                     "zne_archive_reference"):
+                     "zne_archive_reference", "multifile_reference"):
             subprocess.run([sys.executable, str(ROOT / "tests" / (test + ".py"))],
                            cwd=ROOT, env=offline, check=True, timeout=240)
-        print(f"PASS unpacked {info['name']}: Unicode paths, empty PATH, embedded licenses, CLI and nine scientific checks")
+        print(f"PASS unpacked {info['name']}: Unicode paths, empty PATH, embedded licenses, CLI and ten scientific checks")
 
 
 if __name__ == "__main__":

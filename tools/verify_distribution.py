@@ -1,4 +1,4 @@
-"""CI entry point: build an archive, or anonymously download a published archive."""
+"""CI entry point: build an archive, reuse a CI artifact or download a public release."""
 import hashlib
 import os
 from pathlib import Path
@@ -19,6 +19,7 @@ if (os.environ.get("STATIONRESP_EXPECT_PLATFORM", system) != system or
 name = f"stationresp-v{version}-{system}-{arch}"
 archive = ROOT / "dist" / (name + (".zip" if system == "windows" else ".tar.gz"))
 tag = os.environ.get("STATIONRESP_RELEASE_TAG")
+reuse = os.environ.get("STATIONRESP_REUSE_ARCHIVE") == "1"
 if tag:
     if tag != "v" + version:
         raise ValueError("Check out the release tag being verified")
@@ -30,15 +31,18 @@ if tag:
         shutil.copyfileobj(response, output)
     if hashlib.sha256(archive.read_bytes()).hexdigest() != sums[archive.name]:
         raise ValueError("Public archive checksum differs from SHA256SUMS")
+elif reuse:
+    if not archive.is_file():
+        raise FileNotFoundError(f"Expected the original build in {archive}")
 else:
     subprocess.run([shutil.which("node"), str(ROOT / "tools/build-executable.cjs")], check=True)
     subprocess.run([sys.executable, str(ROOT / "tools/package_executable.py"), str(archive.parent / name)], check=True)
 subprocess.run([sys.executable, str(ROOT / "tests/distribution_check.py"), str(archive)], check=True)
 if sys.platform == "darwin":
     executable = ROOT / "dist" / name / "stationresp"
-    # Public verification uses a second extraction so both volume suites test
-    # precisely the downloaded program after the first check cleaned its temp dir.
-    if tag:
+    # The first check removes its temporary extraction. Reopen the same
+    # archive to run both volume suites without relying on a build tree.
+    if tag or reuse:
         import tarfile
         executable.parent.mkdir()
         with tarfile.open(archive) as source:

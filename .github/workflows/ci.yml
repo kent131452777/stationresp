@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Download public archives (e.g. v0.9.0); the selected ref must contain the same version and CJS core'
+        description: 'Download public archives (e.g. v0.10.0); the selected ref must contain the same version and CJS core'
         required: false
         default: ''
 
@@ -83,6 +83,7 @@ jobs:
       - run: python tests/mseed_reference.py
       - run: python tests/zne_reference.py
       - run: python tests/zne_archive_reference.py
+      - run: python tests/multifile_reference.py
       - run: python tests/archive_reference.py
       - run: python tests/sac_reference.py
       - run: python tests/context_reference.py
@@ -144,3 +145,50 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+  compatibility:
+    # Exercise the same binaries on a second OS version. Never rebuild on
+    # the target runner, even if the artifact is missing.
+    needs: executable
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            platform: windows
+            arch: x64
+          - os: ubuntu-22.04
+            platform: linux
+            arch: x64
+          - os: ubuntu-22.04-arm
+            platform: linux
+            arch: arm64
+          - os: macos-26
+            platform: macos
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          architecture: ${{ matrix.arch }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: ${{ matrix.arch }}
+      - name: Check the standalone script on Node.js 24
+        run: python tests/multifile_reference.py
+      - if: ${{ !inputs.release_tag }}
+        uses: actions/download-artifact@v4
+        with:
+          name: stationresp-${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist
+      - name: Run the original archive in the second environment
+        env:
+          STATIONRESP_EXPECT_PLATFORM: ${{ matrix.platform }}
+          STATIONRESP_EXPECT_ARCH: ${{ matrix.arch }}
+          STATIONRESP_RELEASE_TAG: ${{ inputs.release_tag }}
+          STATIONRESP_REUSE_ARCHIVE: '1'
+        run: python tools/verify_distribution.py
