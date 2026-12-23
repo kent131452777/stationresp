@@ -31,6 +31,8 @@ Linux 精简镜像还需要系统提供 `libatomic.so.1` 和支持 `GLIBCXX_3.4.
 
 同一批压缩包还会在 Windows Server 2022 x64、Ubuntu 22.04 x64 和 ARM64、macOS 26 Intel 上解压复测。这四个环境直接取上一步构建的包或指定版本的公开下载包，另用 Node.js 24 运行单文件脚本的多输入实验。构建检查在 Node.js 22 上运行单文件脚本。手动运行时可将 `macos_arm` 设为 `macos-15`，在另一版 Apple Silicon 环境运行相同检查。填写 `release_tag` 时会验证指定版本的公开发行包。
 
+Apple Silicon 构建在一台执行机上先校验独立程序，再重建并测试 MoonBit 库。其余平台的跨版本复测只等待各自所需的构建任务组。
+
 公开 MoonBit 库在 Windows x64、Linux x64 / ARM64 和 Apple Silicon 上，使用独立消费项目运行 JS、Wasm-GC、Wasm、Native 四个后端。消费项目从打包模块调用响应、miniSEED、连续及分段三分量、事件余量和 SAC 接口，核对真实 Maule 地震记录。当前固定版本的官方 MoonBit macOS 工具链只提供 Apple Silicon 构建；Intel Mac 用户可直接使用本项目的 x64 独立命令行。库消费的操作系统范围与独立命令行的六个平台范围分别验证。[MoonBit 安装入口](https://www.moonbitlang.com/download/)
 
 上游运行时列出的最低要求为 Linux kernel 4.18 / glibc 2.28、Windows 10、macOS 13.5；本项目的实际测试系统见上文，不将上游最低要求等同于逐版本实测。[Node.js 平台说明](https://github.com/nodejs/node/blob/v26.15.0/BUILDING.md#platform-list)

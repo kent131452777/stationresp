@@ -26,9 +26,16 @@ jobs:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, "${{ inputs.macos_arm || 'macos-26' }}"]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      # Use a single Apple Silicon host for both suites. Package the
+      # canonical checked-in CJS before the SDK test rebuilds it on Unix.
+      - if: runner.os == 'macOS'
+        uses: ./.github/actions/distribution
+        with:
+          platform: macos
+          arch: arm64
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -97,10 +104,20 @@ jobs:
       - name: Check both real APFS volume formats
         if: runner.os == 'macOS'
         run: python tests/macos_filesystems.py
+  # Release downloads do not need an SDK build.
+  apple_download:
+    if: ${{ inputs.release_tag }}
+    runs-on: ${{ inputs.macos_arm || 'macos-26' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/distribution
+        with:
+          platform: macos
+          arch: arm64
+          release_tag: ${{ inputs.release_tag }}
+
   executable:
-    env:
-      STATIONRESP_EXPECT_PLATFORM: ${{ matrix.platform }}
-      STATIONRESP_EXPECT_ARCH: ${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
@@ -120,36 +137,15 @@ jobs:
           - os: macos-15-intel
             platform: macos
             arch: x64
-          - os: "${{ inputs.macos_arm || 'macos-26' }}"
-            platform: macos
-            arch: arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        # Keep cleanup/test fixes on the selected workflow ref. Verification
-        # requires both release version and the embedded CJS SHA-256 to match.
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/distribution
         with:
-          node-version: '26.15.0'
-          architecture: ${{ matrix.arch }}
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-          architecture: ${{ matrix.arch }}
-      - name: Build or download and test the actual distribution
-        id: distribution
-        env:
-          STATIONRESP_RELEASE_TAG: ${{ inputs.release_tag }}
-        run: python tools/verify_distribution.py
-      - uses: actions/upload-artifact@v4
-        if: ${{ !inputs.release_tag }}
-        with:
-          name: stationresp-${{ matrix.platform }}-${{ matrix.arch }}
-          path: ${{ steps.distribution.outputs.archive }}
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
+          platform: ${{ matrix.platform }}
+          arch: ${{ matrix.arch }}
+          release_tag: ${{ inputs.release_tag }}
 
   compatibility:
     # Exercise the same binaries on a second OS version. Never rebuild on
