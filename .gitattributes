@@ -3,3 +3,4 @@
 *.gz binary
 bin/stationresp.cjs linguist-generated=true
 *.generated.mbti linguist-generated=true
+examples/maule/*.generated.mbt linguist-generated=true

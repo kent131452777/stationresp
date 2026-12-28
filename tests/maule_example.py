@@ -3,8 +3,10 @@
 
 import json
 import math
+from pathlib import Path
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 
 from mseed_reference import iso_ns
 from reference_check import ROOT
@@ -13,11 +15,25 @@ from zne_reference import FIXTURES, checked_raw, reference_rows
 
 def main():
     moon = shutil.which("moon")
-    if not moon:
-        raise RuntimeError("moon is required")
+    formatter = shutil.which("moonfmt")
+    if not moon or not formatter:
+        raise RuntimeError("moon and moonfmt are required")
     manifest = json.loads((FIXTURES / "manifest.json").read_text(encoding="utf-8"))
     checked_raw(manifest["archive"])
     checked_raw(manifest["stationxml"])
+    # Registry checks run without dev_build. The two portable inputs ship
+    # with the example, and must be reproducible from the credited originals.
+    with TemporaryDirectory() as work:
+        for kind, symbol, key, name in (("--binary", "waveform", "archive", "waveform"),
+                                        ("--text", "station_xml", "stationxml", "inventory")):
+            source = FIXTURES / manifest[key]["file"]
+            generated = ROOT / "examples/maule" / (name + ".generated.mbt")
+            output = Path(work) / generated.name
+            subprocess.run([moon, "tool", "embed", kind, "--name", symbol,
+                            "-i", source, "-o", output], cwd=ROOT, check=True, timeout=60)
+            subprocess.run([formatter, "-w", output], cwd=ROOT, check=True, timeout=60)
+            if generated.read_text(encoding="utf-8") != output.read_text(encoding="utf-8"):
+                raise ValueError(f"regenerate {generated} from {source} with moon tool embed")
     samples = reference_rows(manifest["cases"]["full"])
     instant, _, n, e = max(samples, key=lambda s: math.hypot(s[2], s[3]))
     for target in ("js", "wasm-gc", "wasm", "native"):

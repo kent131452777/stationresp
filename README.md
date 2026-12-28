@@ -24,7 +24,7 @@ moon update
 moon run examples/maule --target js
 ```
 
-[示例源码](examples/maule/main.mbt) 直接读取仓库中的 [EarthScope 台站配置和原始波形](tests/reference/zne/)，计算智利 Maule 地震期间美国 ANMO 台站的水平速度峰值。运行时只需要 MoonBit 和所选后端的运行环境。JS 后端使用 Node.js，也可将 `js` 换成 `wasm-gc`、`wasm` 或 `native`。
+[示例源码](examples/maule/main.mbt) 使用由 `moon tool embed` 嵌入的 [EarthScope 台站配置和原始波形](tests/reference/zne/)，计算智利 Maule 地震期间美国 ANMO 台站的水平速度峰值。运行时只需要 MoonBit 和所选后端的运行环境。JS 后端使用 Node.js，也可将 `js` 换成 `wasm-gc`、`wasm` 或 `native`。
 
 | 这三分钟内的观测结果 | 预期值 |
 | --- | --- |
