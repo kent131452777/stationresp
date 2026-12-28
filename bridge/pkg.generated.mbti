@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "kent131452777/stationresp/bridge"
 
 // Values
@@ -25,6 +25,8 @@ pub fn correct_zne_sac(String, Bytes, FixedArray[String], FixedArray[Double], St
 pub fn describe(String, String, String) -> String
 
 pub fn evaluate(String, String, String, FixedArray[Double], String) -> FixedArray[Double]
+
+pub fn horizontal_peak(FixedArray[Double], FixedArray[Double]) -> String
 
 pub fn inspect_mseed(String, Bytes, String, String, String, String, FixedArray[Bytes]) -> String
 

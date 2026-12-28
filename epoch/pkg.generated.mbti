@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "kent131452777/stationresp/epoch"
 
 import {
@@ -26,9 +26,7 @@ pub fn select_window(Array[@model.Channel], String, String, String) -> Result[@m
 
 // Types and methods
 #derive(Compare, Eq)
-pub struct UtcInstant {
-  // private fields
-}
+type UtcInstant
 pub fn UtcInstant::crosses_leap_second(Self, Self) -> Bool
 pub fn UtcInstant::from_ordinal(Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Self, String]
 pub fn UtcInstant::offset(Self, Int64, Int32) -> Result[Self, String]

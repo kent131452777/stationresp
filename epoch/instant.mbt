@@ -2,9 +2,9 @@
 /// A nanosecond-precision UTC instant in Gregorian years 0001 through 9999.
 /// Ordering and elapsed-time arithmetic include the published leap seconds.
 #derive(Eq, Compare)
-pub struct UtcInstant {
-  priv seconds : Int64
-  priv fraction : Int32
+struct UtcInstant {
+  seconds : Int64
+  fraction : Int32
 }
 
 ///|

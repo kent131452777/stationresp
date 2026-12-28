@@ -1,6 +1,6 @@
 # 分文件下载的波形怎样一起校准
 
-从 [Maule 三分量样例](https://github.com/kent131452777/stationresp/releases/download/v0.10.0/multifile-example.zip) 开始。将对应系统的独立程序放入解压目录。Windows 用户把下列命令开头换为 `./stationresp.exe`，使用单文件脚本时换为 `node stationresp.cjs`。
+从 [Maule 三分量样例](https://github.com/kent131452777/stationresp/releases/download/v0.11.0/multifile-example.zip) 开始。将对应系统的独立程序放入解压目录。Windows 用户把下列命令开头换为 `./stationresp.exe`，使用单文件脚本时换为 `node stationresp.cjs`。
 
 ```sh
 ./stationresp inspect-mseed anmo.xml --input BHZ.mseed --input BH1.mseed --input BH2.mseed -o my-report.json

@@ -2,6 +2,7 @@ import {
   "kent131452777/stationresp" @resp,
   "kent131452777/stationresp/model",
   "kent131452777/stationresp/mseed" @archive,
+  "kent131452777/stationresp/rotation",
   "moonbitlang/core/json",
 }
 

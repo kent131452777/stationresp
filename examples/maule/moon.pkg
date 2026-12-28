@@ -1,0 +1,29 @@
+import {
+  "kent131452777/stationresp" @station,
+  "kent131452777/stationresp/mseed" @archive,
+  "kent131452777/stationresp/rotation",
+}
+
+pkgtype(kind: "executable")
+
+rule(
+  name: "waveform",
+  command: "moon tool embed --binary --name waveform -i $input -o $output",
+)
+
+rule(
+  name: "inventory",
+  command: "moon tool embed --text --name station_xml -i $input -o $output",
+)
+
+dev_build(
+  rule: "waveform",
+  input: "../../tests/reference/zne/anmo.mseed",
+  output: "waveform.generated.mbt",
+)
+
+dev_build(
+  rule: "inventory",
+  input: "../../tests/reference/zne/anmo.xml",
+  output: "inventory.generated.mbt",
+)

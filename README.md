@@ -4,7 +4,7 @@ StationResp 把地震仪记录的数字计数换算成地面运动。给它一�
 
 项目提供 MoonBit 库，以及 Windows、Linux、macOS 的 x64 / ARM64 独立命令行程序。下载对应压缩包并解压即可离线运行，无需安装运行时。已有 Node.js 22 或更高版本的用户也可使用单文件 `stationresp.cjs`。两种命令行使用同一份 MoonBit 计算核心。[各平台安装与校验](docs/distribution.md)
 
-下载页同时提供分文件记录、事件窗口、三分量和分段校准示例，包括可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.10.0) · [MoonCakes](https://mooncakes.io/docs/kent131452777/stationresp@0.10.0)
+下载页同时提供分文件记录、事件窗口、三分量和分段校准示例，包括可供 ObsPy 读取的 SAC 波形。运行下面的命令可取得包含原始记录、台站配置和测试的完整仓库。[GitHub 下载](https://github.com/kent131452777/stationresp/releases/tag/v0.11.0) · [MoonCakes](https://mooncakes.io/docs/kent131452777/stationresp@0.11.0)
 
 ```sh
 git clone https://github.com/kent131452777/stationresp.git
@@ -13,6 +13,27 @@ node bin/stationresp.cjs --version
 ```
 
 以下示例使用单文件命令行。独立程序用户将 `node bin/stationresp.cjs` 换为 Windows 的 `./stationresp.exe` 或 macOS/Linux 的 `./stationresp` 即可。
+
+## 用 MoonBit 复算一次真实地震
+
+在上面的仓库目录中，使用 [MoonBit 工具链](https://www.moonbitlang.com/download) 1.0.0-rc3 或更高版本。首次运行用 `moon update` 更新依赖索引。
+
+```sh
+moon version --all
+moon update
+moon run examples/maule --target js
+```
+
+[示例源码](examples/maule/main.mbt) 直接读取仓库中的 [EarthScope 台站配置和原始波形](tests/reference/zne/)，计算智利 Maule 地震期间美国 ANMO 台站的水平速度峰值。运行时只需要 MoonBit 和所选后端的运行环境。JS 后端使用 Node.js，也可将 `js` 换成 `wasm-gc`、`wasm` 或 `native`。
+
+| 这三分钟内的观测结果 | 预期值 |
+| --- | --- |
+| 同步的三分量样点 | 3,600 组 |
+| 峰值时刻（UTC） | 2010-02-27T06:54:05.569539000Z |
+| 水平合速度 | 约 0.000026130 m/s，即 26.13 µm/s |
+| 这一刻的运动方向 | 从真北顺时针约 330.55°，指向西北 |
+
+用自己的数据时，可以在命令行中加 `--format peaks`，直接得到每个连续段的峰值和方位角。[查看命令和波形图](#还原智利-maule-地震在美国台站记录的运动方向)
 
 ## 先确认陌生波形能怎样处理
 
@@ -26,7 +47,7 @@ node bin/stationresp.cjs inspect-mseed tests/reference/anmo.xml --input tests/re
 
 ## 三支传感器各有一个文件，怎样直接得到地面速度
 
-下载 [multifile-example.zip](https://github.com/kent131452777/stationresp/releases/download/v0.10.0/multifile-example.zip)，把独立程序放到解压后的样例目录里。在该目录运行以下两行。Windows 用户把开头换成 `./stationresp.exe`。
+下载 [multifile-example.zip](https://github.com/kent131452777/stationresp/releases/download/v0.11.0/multifile-example.zip)，把独立程序放到解压后的样例目录里。在该目录运行以下两行。Windows 用户把开头换成 `./stationresp.exe`。
 
 ```sh
 ./stationresp inspect-mseed anmo.xml --input BHZ.mseed --input BH1.mseed --input BH2.mseed -o my-report.json
@@ -47,13 +68,23 @@ node bin/stationresp.cjs correct-zne tests/reference/zne/anmo.xml --input tests/
 
 输出 3,600 行，每行包含观测时刻及 `up_m_s,north_m_s,east_m_s`。在这三分钟内，水平速度于 06:54:05.569539 UTC 达到峰值 **26.13 µm/s**，方向为真北顺时针 **330.55°**。直接把 BH1、BH2 的速度当作北和东，会将这个方向读成 2.55°。运行 `python tests/zne_reference.py` 可逐点核对 UTC 和三个物理分量。
 
+只需要峰值时，运行下面的命令即可输出一行 CSV 数据。
+
+```sh
+node bin/stationresp.cjs correct-zne tests/reference/zne/anmo.xml --input tests/reference/zne/anmo.mseed --channels IU.ANMO.00.BH1,IU.ANMO.00.BH2,IU.ANMO.00.BHZ --band 0.02,0.04,4,8 --format peaks
+```
+
+程序逐点计算 `√(北向² + 东向²)`，保留最大值所在行的 UTC、北向和东向分量，并给出该段的首末采样时间与样点数。方向指该时刻的地面运动方向，不能用来定位震中。并列峰值取最早的样点，全部为零时方向留空。用 `--unit displacement` 或 `--unit acceleration` 可改算位移或加速度峰值，表头注明 SI 单位。设置 `--context` 时，峰值只在请求窗口内查找。
+
+遇到断测，改用 `correct-zne-archive` 并保留 `--format peaks`，每段输出一行并附带 `segment` 编号。各段独立加窗和校准，断测前后的峰值会随可用波形长度变化。
+
 ![Maule 地震在 ANMO 台站的向上、北、东速度波形。虚线标出水平速度峰值，右图红色箭头指向西北。](docs/maule-anmo-zne.png)
 
 ## 三支传感器在不同时间断测时，怎样保留可用波形
 
 使用 `correct-zne-archive`。程序按实际采样时刻找出三轴都有数据的连续段。任一轴出现缺口、更换记录源、改变采样率或切换响应配置，三轴就一起分段。每段独立去均值、加窗、去响应并旋转到地理方向。缺测处保持空白，不插值。绘图时请按 `segment` 分组，避免跨缺口连线。
 
-从[下载页](https://github.com/kent131452777/stationresp/releases/tag/v0.10.0)取 `zne-archive-example.zip`，解压后在该目录运行下面的命令。示例使用同一份 Maule 记录，每支传感器各移除一条完整记录，再打乱顺序，以便复现实验。原始台站记录在这三分钟内是连续的。
+从[下载页](https://github.com/kent131452777/stationresp/releases/tag/v0.11.0)取 `zne-archive-example.zip`，解压后在该目录运行下面的命令。示例使用同一份 Maule 记录，每支传感器各移除一条完整记录，再打乱顺序，以便复现实验。原始台站记录在这三分钟内是连续的。
 
 ```sh
 ./stationresp correct-zne-archive anmo.xml --input gapped.mseed --channels IU.ANMO.00.BH1,IU.ANMO.00.BH2,IU.ANMO.00.BHZ --band 0.02,0.04,4,8 -o my-segments.csv
@@ -206,13 +237,29 @@ moon update
 moon run examples/response --target js
 ```
 
-源码使用 MoonBit 1.0.0-rc1。修改 MoonBit 核心后，下列命令重新生成单文件 CLI 并运行离线验证。
+在 `moon.pkg` 中再导入 `"kent131452777/stationresp/rotation"`，即可从这两个同步的分量得到峰值。[可运行的方向计算测试](rotation/README.mbt.md)
+
+```moonbit
+let peak = @rotation.horizontal_peak(motion.north[:], motion.east[:]).unwrap()
+println(motion.times[peak.index])
+println(peak.magnitude)
+println(peak.azimuth_deg)
+```
+
+## 从源码验证
+
+CI 固定使用 `moonc 1.0.0-rc3+59b6157b9` 及配套标准库。准备 Node.js 22 或更高版本、Python 3.12 和本机 C 编译环境，先执行 `moon update`。下面的命令会重新构建单文件 CLI，运行两个模式的四后端测试，并用仓库中保存的独立参考数据核对输出。
 
 ```sh
+moon fmt --check
 moon check --target all --deny-warn
+moon build --target all --deny-warn
 moon test --target all --deny-warn
+moon test --target all --release --deny-warn
+python tests/maule_example.py
 node tools/build.cjs
-node --test tests/cli.test.cjs
+node --test tests/cli.test.cjs tests/bridge.test.cjs
+python tests/runtime_cleanup_test.py
 python tests/reference_check.py
 python tests/waveform_reference.py
 python tests/mseed_reference.py
@@ -228,4 +275,4 @@ python tests/install_consumer.py
 
 `install_consumer.py` 从打包模块创建独立消费项目，在 JS、Wasm-GC、Wasm、Native 四个后端核对单文件与多文件的一致性、事件余量与 SAC API。独立命令行的六种系统/架构则从压缩包解压后执行相同的科学参考检查；[平台范围与复验](docs/distribution.md#平台验证范围)列出具体环境。
 
-频率响应参考来自 EarthScope 的 evalresp 服务，时域速度由 NumPy 与 seismic-response 独立计算。miniSEED 读取使用 SteimPack，归档样本另由 libmseed 解码核对。[项目许可](LICENSE) · [SteimPack 许可](third_party/steimpack/LICENSE) · [XML 许可](third_party/xml/LICENSE) · [数据来源与使用条件](tests/reference/README.md)
+频率响应参考来自 EarthScope 的 evalresp 服务，时域速度由 NumPy 与 seismic-response 独立计算。miniSEED 读取使用 SteimPack，归档样本另由 libmseed 解码核对。[项目许可](LICENSE) · [MoonBit Core 许可](third_party/moonbit-core/LICENSE)和[声明](third_party/moonbit-core/NOTICE) · [SteimPack 许可](third_party/steimpack/LICENSE) · [XML 许可](third_party/xml/LICENSE) · [数据来源与使用条件](tests/reference/README.md)

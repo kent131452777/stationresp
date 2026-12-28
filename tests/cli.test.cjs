@@ -978,3 +978,32 @@ test('validate options before consuming any miniSEED file or pipe', () => {
   assert.match(run(['correct-zne', ...paths, '--band', '0.02,0.04,4,8']).stderr, /missing --channels/);
   assert.match(run(['correct-mseed', ...paths, '--band', '0.02,0.04,4,8', '--context', '-1']).stderr, /context/);
 });
+
+test('horizontal peaks follow the requested units, output window and buffered context', () => {
+  const common = ['correct-zne', zneXml, '--channels', zneIds, '--input', zneSeed,
+    '--band', '0.02,0.04,4,8', '--from', '2010-02-27T06:53:00Z', '--until', '2010-02-27T06:54:00Z', '--context', '30'];
+  for (const [unit, suffix] of [['displacement', 'm'], ['velocity', 'm_s'], ['acceleration', 'm_s2']]) {
+    const args = [...common, '--unit', unit];
+    const wave = run(args);
+    assert.equal(wave.status, 0, wave.stderr);
+    const samples = wave.stdout.trim().split(/\r?\n/).slice(1).map(line => line.split(','));
+    const norm = row => Math.hypot(+row[2], +row[3]);
+    const best = samples.reduce((a, b) => norm(b) > norm(a) ? b : a);
+    const peaks = run([...args, '--format', 'peaks']);
+    assert.equal(peaks.status, 0, peaks.stderr);
+    const lines = peaks.stdout.trim().split(/\r?\n/);
+    assert.equal(lines.length, 2);
+    assert.equal(lines[0], 'first_utc,last_utc,samples,peak_utc,horizontal_' + suffix +
+      ',north_' + suffix + ',east_' + suffix + ',azimuth_deg');
+    const row = lines[1].split(',');
+    assert.deepEqual(row.slice(0, 4), [samples[0][0], samples.at(-1)[0], '1200', best[0]]);
+    assert.ok(Math.abs(+row[4] / norm(best) - 1) < 1e-12);
+    assert.deepEqual(row.slice(5, 7), best.slice(2));
+    const angle = (Math.atan2(+best[3], +best[2]) * 180 / Math.PI + 360) % 360;
+    assert.ok(Math.abs(+row[7] - angle) < 1e-10);
+  }
+  const invalid = run(['correct-mseed', zneXml, '--format', 'peaks']);
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /peaks requires correct-zne/);
+  assert.equal(invalid.stdout, '');
+});

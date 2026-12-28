@@ -5,3 +5,5 @@
 __pycache__/
 *.pyc
 /dist/
+/examples/maule/inventory.generated.mbt
+/examples/maule/waveform.generated.mbt

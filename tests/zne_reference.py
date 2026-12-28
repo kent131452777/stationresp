@@ -120,12 +120,42 @@ def regenerate(directory, manifest, archive, xml):
               f"uncompressed SHA-256 {hashlib.sha256(raw).hexdigest()}")
 
 
-def compare_csv(output, case):
+def reference_rows(case):
     raw = gzip.decompress((FIXTURES / case["file"]).read_bytes())
     if (len(raw) != SAMPLE.size * case["sample_count"]
             or hashlib.sha256(raw).hexdigest() != case["sha256_uncompressed"]):
         raise ValueError(f"{case['file']}: wrong reference size or SHA-256")
-    expected = list(SAMPLE.iter_unpack(raw))
+    return list(SAMPLE.iter_unpack(raw))
+
+
+def check_peak(row, samples):
+    instant, _, n, e = max(samples, key=lambda s: math.hypot(s[2], s[3]))
+    expected_times = [iso_ns(samples[0][0]), iso_ns(samples[-1][0]), str(len(samples)), iso_ns(instant)]
+    if row[:4] != expected_times or len(row) != 8:
+        raise ValueError(f"wrong peak time or segment bounds: {row}")
+    expected = [math.hypot(n, e), n, e, math.degrees(math.atan2(e, n)) % 360]
+    for value, ref in zip(row[4:], expected):
+        if not math.isclose(float(value), ref, rel_tol=1e-8, abs_tol=1e-13):
+            raise ValueError(f"horizontal peak: expected {ref}, got {value}")
+    print(f"PASS horizontal peak at {iso_ns(instant)}, {expected[0]:.10g} m/s, {expected[-1]:.8f} deg")
+
+
+def check_peaks(command, data, segments, split=False):
+    result = subprocess.run([*command, "--format", "peaks"], input=data, capture_output=True, timeout=120)
+    if result.returncode:
+        raise ValueError(f"peaks exited {result.returncode}: {result.stderr.decode(errors='replace').strip()}")
+    rows = list(csv.reader(io.StringIO(result.stdout.decode("utf-8")), strict=True))
+    header = ["first_utc", "last_utc", "samples", "peak_utc", "horizontal_m_s", "north_m_s", "east_m_s", "azimuth_deg"]
+    if len(rows) != 1 + len(segments) or rows[0] != (["segment"] if split else []) + header:
+        raise ValueError(f"wrong peak header or row count: {rows[:1]}")
+    for number, (row, segment) in enumerate(zip(rows[1:], segments), 1):
+        if split and row.pop(0) != str(number):
+            raise ValueError(f"expected segment {number}")
+        check_peak(row, segment)
+
+
+def compare_csv(output, case):
+    expected = reference_rows(case)
     csv_in = csv.reader(io.StringIO(output), strict=True)
     if next(csv_in, None) != HEADER:
         raise ValueError(f"expected CSV header {','.join(HEADER)}")
@@ -167,7 +197,9 @@ def check(cli, manifest, archive, xml):
                        "--channels", ",".join(order), "--from", manifest["window"]["from"],
                        "--until", manifest["window"]["until"], "--unit", "velocity",
                        "--band", ",".join(map(str, manifest["prefilter_hz"]))]
-            result = subprocess.run(command, input=case_bytes(archive, case) if via_stdin else None,
+            data = case_bytes(archive, case) if via_stdin else None
+            check_peaks(command, data, [reference_rows(case)])
+            result = subprocess.run(command, input=data,
                                     capture_output=True, timeout=120)
             if result.returncode:
                 raise ValueError(f"CLI exited {result.returncode}: {result.stderr.decode(errors='replace').strip()}")

@@ -85,3 +85,13 @@ pub fn correct_zne_archive(
   )
   FixedArray::from_array(traces.map(to_js_zne))
 }
+
+///|
+#export_name("horizontalPeak")
+pub fn horizontal_peak(
+  north : FixedArray[Double],
+  east : FixedArray[Double],
+) -> String {
+  let peak = require_ok(@rotation.horizontal_peak(north[:], east[:]))
+  @json.to_json((peak.index, peak.magnitude, peak.azimuth_deg)).stringify()
+}

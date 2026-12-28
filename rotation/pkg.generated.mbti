@@ -1,14 +1,19 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "kent131452777/stationresp/rotation"
 
 // Values
+pub fn horizontal_peak(ArrayView[Double], ArrayView[Double]) -> Result[HorizontalPeak, String]
 
 // Errors
 
 // Types and methods
-pub struct Rotation {
-  // private fields
+pub struct HorizontalPeak {
+  index : Int32
+  magnitude : Double
+  azimuth_deg : Double?
 }
+
+type Rotation
 pub fn Rotation::apply(Self, Double, Double, Double) -> (Double, Double, Double)
 pub fn Rotation::new((Double, Double), (Double, Double), (Double, Double)) -> Result[Self, String]
 

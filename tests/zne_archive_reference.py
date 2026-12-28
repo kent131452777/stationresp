@@ -17,7 +17,7 @@ from mseed_reference import iso_ns
 from reference_check import ROOT
 from sac_reference import check_file
 from waveform_reference import numpy_velocity
-from zne_reference import FIXTURES, HEADER, SAMPLE, checked_raw
+from zne_reference import FIXTURES, HEADER, SAMPLE, checked_raw, check_peaks
 
 OUT = FIXTURES.parent / "zne-archive"
 CASES = {
@@ -98,6 +98,12 @@ def check_case(cli, case, info, data, xml, manifest, obspy, *, paths=None):
     args = cli_command(cli) + ["correct-zne-archive", str(xml), *files,
                               "--channels", ",".join(sorted(manifest["channels"], reverse=True)),
                               "--band", ",".join(map(str, manifest["prefilter_hz"]))]
+    segments = []
+    begin = 0
+    for length in lengths:
+        segments.append(expected[begin:begin+length])
+        begin += length
+    check_peaks(args, data, segments, split=True)
     output = subprocess.run(args, input=data, stdout=subprocess.PIPE, check=True, timeout=120)
     reader = csv.reader(io.StringIO(output.stdout.decode("utf-8")), strict=True)
     assert next(reader) == ["segment", *HEADER]

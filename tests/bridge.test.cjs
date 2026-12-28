@@ -44,3 +44,10 @@ test('all miniSEED exports accept the old positional call and separately framed 
     assert.deepEqual(fn(xml, first, ...args, more), fn(xml, raw, ...args));
   }
 });
+
+test('horizontal peak bridge preserves an undefined azimuth and rejects invalid pairs', () => {
+  const zero = new Float64Array([0, 0]);
+  assert.deepEqual(JSON.parse(core.horizontalPeak(zero, zero)), [0, 0, null]);
+  assert.throws(() => core.horizontalPeak(zero, new Float64Array([1])), /equal length/);
+  assert.throws(() => core.horizontalPeak(zero, new Float64Array([1, NaN])), /sample 1/);
+});

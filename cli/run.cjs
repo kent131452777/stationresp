@@ -41,6 +41,9 @@ Context:   correct-mseed and correct-zne accept --context SECONDS (default 0).
 ZNE:       --channels ID1,ID2,ID3 from the same station and location, in any order.
            correct-zne-archive splits at gaps, recorder or response changes.
            Uses their overlapping samples. Choose displacement, velocity or acceleration.
+Peaks:     --format peaks on either ZNE command writes one CSV row per run.
+           Maximum simultaneous horizontal magnitude, UTC and azimuth in degrees
+           clockwise from true north (blank for zero motion). First tie wins.
 Output:    -o, --output FILE (default stdout). STATION.xml may also be -.
 SAC:       All miniSEED correction commands accept --format sac
            with -o NEW_DIRECTORY. Default --format csv writes SI values.
@@ -360,8 +363,20 @@ function calibratedArchive(cmd, opts, core, xml, unit, archive, options) {
       : (sac ? core.correctZneSac : core.correctZne)(...args, context, archive.extra);
     if (sac) return result;
     const suffix = { displacement: 'm', velocity: 'm_s', acceleration: 'm_s2' }[unit];
-    const rows = [[...(split ? ['segment'] : []), 'time_utc', 'up_' + suffix, 'north_' + suffix, 'east_' + suffix]];
-    for (const [index, trace] of (split ? result : [result]).entries()) {
+    const traces = split ? result : [result];
+    const prefix = split ? ['segment'] : [];
+    if (opts.get('format') === 'peaks') {
+      const rows = [[...prefix, 'first_utc', 'last_utc', 'samples', 'peak_utc',
+        'horizontal_' + suffix, 'north_' + suffix, 'east_' + suffix, 'azimuth_deg']];
+      for (const [index, { times, north, east }] of traces.entries()) {
+        const [i, magnitude, azimuth] = JSON.parse(core.horizontalPeak(north, east));
+        rows.push([...(split ? [index + 1] : []), times[0], times.at(-1), times.length,
+          times[i], magnitude, north[i], east[i], azimuth]);
+      }
+      return csv(rows);
+    }
+    const rows = [[...prefix, 'time_utc', 'up_' + suffix, 'north_' + suffix, 'east_' + suffix]];
+    for (const [index, trace] of traces.entries()) {
       for (let i = 0; i < trace.times.length; i++) {
         const row = [trace.times[i], trace.up[i], trace.north[i], trace.east[i]];
         if (split) row.unshift(index + 1);
@@ -433,7 +448,9 @@ function main(argv, core, version, licenses) {
   const [cmd, file, ...args] = argv;
   const opts = parseOptions(cmd, args);
   const format = opts.get('format') ?? 'csv';
-  if (!['csv', 'sac'].includes(format)) throw Error('unknown waveform format ' + format);
+  if (format === 'peaks' && !['correct-zne', 'correct-zne-archive'].includes(cmd))
+    throw Error('--format peaks requires correct-zne or correct-zne-archive');
+  if (!['csv', 'sac', 'peaks'].includes(format)) throw Error('unknown waveform format ' + format);
   if (format === 'sac') requireNewDirectory(opts.get('output'));
   if (!file) throw Error('supply a StationXML file or - for stdin');
   const inputs = [file].concat(opts.get('input') ?? []);

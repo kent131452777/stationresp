@@ -7,10 +7,10 @@ priv struct Vector {
 
 ///|
 /// Change of basis from three instrument axes to geographic up, north and east.
-pub struct Rotation {
-  priv first : Vector
-  priv second : Vector
-  priv third : Vector
+struct Rotation {
+  first : Vector
+  second : Vector
+  third : Vector
 }
 
 ///|

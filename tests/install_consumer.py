@@ -26,7 +26,7 @@ def run(command, cwd):
 
 def write_archive_example(package, consumer, name):
     """Embed a real record so that the same consumer runs on all four backends without filesystem I/O."""
-    example = consumer / "archive"
+    example = consumer / "single"
     example.mkdir()
     (example / "moon.pkg").write_text(
         f'import {{ "{name}" @station, "{name}/mseed" @archive, "{name}/sac", }}\npkgtype(kind: "executable")\n',
@@ -112,7 +112,7 @@ def write_zne_example(package, consumer, name):
     example = consumer / "zne"
     example.mkdir()
     (example / "moon.pkg").write_text(
-        f'import {{ "{name}" @station, "{name}/mseed" @archive, "moonbitlang/core/encoding/base64", }}\n'
+        f'import {{ "{name}" @station, "{name}/mseed" @archive, "{name}/rotation", "moonbitlang/core/encoding/base64", }}\n'
         'pkgtype(kind: "executable")\n', encoding="utf-8",
     )
     fixture = package / "tests/reference/zne"
@@ -164,6 +164,10 @@ def write_zne_example(package, consumer, name):
   assert_eq(separate.up, trace.up)
   assert_eq(separate.north, trace.north)
   assert_eq(separate.east, trace.east)
+  let peak = @rotation.horizontal_peak(separate.north[:], separate.east[:]).unwrap()
+  assert_eq(separate.times[peak.index], "2010-02-27T06:54:05.569539000Z")
+  assert_true((peak.magnitude - 2.61299920079e-5).abs() < 1.0e-13)
+  assert_true((peak.azimuth_deg.unwrap() - 330.55173096).abs() < 1.0e-7)
   println(trace.times.length())
   println(trace.times[0])
   println(trace.times[trace.times.length() - 1])
@@ -264,7 +268,7 @@ def main():
                                     for x, y in zip(match.groups(), (1, -1))):
                 raise ValueError(f"unexpected consumer output on {target}: {output!r}")
             print(f"PASS {name}@{version} in an independent {target} consumer: H = 1 - i")
-            output = run([moon, "run", "archive", "--target", target, "--frozen", "--deny-warn"], consumer)
+            output = run([moon, "run", "single", "--target", target, "--frozen", "--deny-warn"], consumer)
             expected = ["FDSN:IU_ANMO_00_B_H_Z", "20", "2010-02-27T06:30:00.019538000Z",
                         "2010-02-27T06:30:00.969538000Z", "batch API agrees sample for sample",
                         "archive inspection matches calibrated sample coverage",
